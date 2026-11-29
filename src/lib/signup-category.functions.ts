@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { compareCategories, threeTierCategory } from "@/lib/driver-categories";
 
 export type SuggestedCategory = {
   category: string | null;
@@ -37,7 +38,7 @@ export const suggestSignupCategory = createServerFn({ method: "POST" })
           .map((c) => c.driver_category)
           .filter(Boolean),
       ),
-    );
+    ).sort(compareCategories);
     if (cats.length === 0) return { category: null, reason: "Ingen kategorier fundet." };
     if (cats.length === 1) return { category: cats[0], reason: "Klassen har kun én kategori." };
 
@@ -80,9 +81,30 @@ export const suggestSignupCategory = createServerFn({ method: "POST" })
 
     const mine = stats.get(userId) ?? null;
 
+    if (cats.includes("Pro") && cats.includes("Pro-Am") && cats.includes("Am")) {
+      const { data: rating, error } = await supabaseAdmin
+        .from("user_class_ratings")
+        .select("percentile, confidence, components")
+        .eq("user_id", userId)
+        .eq("car_class", data.carClass)
+        .maybeSingle();
+      if (error) throw new Error("Kunne ikke hente din klassespecifikke rating.");
+      const rated = rating?.components as { has_leaderboard_data?: boolean } | null;
+      const percentile = rated?.has_leaderboard_data === true && Number(rating?.confidence) > 0
+        ? rating?.percentile ?? null : null;
+      const peerScores = allIds.filter((id) => id !== userId)
+        .flatMap((id) => { const score = stats.get(id); return score != null ? [score] : []; });
+      return {
+        category: threeTierCategory({ score: mine, peerScores, percentile }),
+        reason: mine == null && percentile == null
+          ? "Ingen klassespecifik rating endnu."
+          : "Placeret i Pro, Pro-Am eller Am ud fra din klassespecifikke rating.",
+      };
+    }
+
     // Find "hurtigste" kategori-navn (Pro) og den langsomme (Am) heuristisk
-    const proName = cats.find((c) => /pro/i.test(c)) ?? cats[0];
-    const amName = cats.find((c) => c !== proName) ?? cats[cats.length - 1];
+    const proName = cats[0] ?? "Pro";
+    const amName = cats[cats.length - 1] ?? "Am";
 
     const byCat = new Map<string, number[]>();
     for (const r of rows) {

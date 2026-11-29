@@ -1,5 +1,8 @@
 # Project Architecture Rules
 
+- Keep category ordering and three-tier signup selection in the browser-safe `src/lib/driver-categories.ts`; setup, standings and signup must agree without coupling server code to UI imports.
+- Broadcast category IDs and tags are an external contract; match the middle tier before prefix matching so it never collapses into the fastest tier.
+
 - Preserve historical team-lineup rows with `effective_from`/`effective_until`; active locks must require `effective_until IS NULL` so past contributions remain without blocking later moves.
 - Protect privileged profile fields in the database trigger; the owner update policy must not read columns hidden from ordinary users.
 - Privileged `/api/public/cron/*` routes must call `authorizeCron` (x-cron-secret checked against CRON_SECRET or the DB-held `private.cron_token`); pg_cron jobs read the token in SQL, because the publishable key is public and is not authentication.

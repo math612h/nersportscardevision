@@ -26,6 +26,7 @@ import { TeamAvatarOnly } from "@/components/TeamAvatar";
 import { DonorFrame } from "@/lib/donation-tier";
 import { computeTeamRacePoints } from "@/lib/team-points";
 import { aggregateStandings, compareStandings } from "@/lib/league-standings";
+import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { resignupLockedCar, type PreviousEntry, type CarLockSettings } from "@/lib/resignup-car-lock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -760,9 +761,9 @@ function SignupsList({ leagueId, configs }: { leagueId: string; configs: ClassCo
 
   if (!data || data.length === 0) return null;
 
-  const keys = configs.length
+  const keys = sortClassCategoryKeys(configs.length
     ? configs.map((c) => `${c.car_class} · ${c.driver_category}`)
-    : Array.from(new Set(data.map((e) => `${e.car_class} · ${e.driver_category}`)));
+    : Array.from(new Set(data.map((e) => `${e.car_class} · ${e.driver_category}`))));
 
   const grouped: Record<string, typeof data> = {};
   for (const k of keys) grouped[k] = [];
@@ -1021,9 +1022,9 @@ function Standings({ leagueId, configs, separateDivisionStandings }: { leagueId:
       if (!known.has(key)) withdrawnSet.add(key);
     }
   }
-  const groupKeys = configs.length
+  const groupKeys = sortClassCategoryKeys(configs.length
     ? configs.map((c) => `${c.car_class} · ${c.driver_category}`)
-    : Array.from(new Set(allRows.map((r) => `${r.car_class} · ${r.driver_category}`)));
+    : Array.from(new Set(allRows.map((r) => `${r.car_class} · ${r.driver_category}`))));
 
   return (
     <section id="stillinger" className="space-y-4">

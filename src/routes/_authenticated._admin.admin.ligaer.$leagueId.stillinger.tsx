@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import type { ClassConfig } from "@/lib/tracks";
+import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { parseLmuRaceFile, normalizeCarClass, findBestNameMatch } from "@/lib/lmu-parser";
 import { deleteLeagueRaceResults, setResultsConfirmed, setResultsPublished, recalcLeaguePoints, enforceLeagueDnsLimit, ensureLeagueJoinerPoints } from "@/lib/league-results.functions";
 import { isResultsPublished } from "@/lib/results-visibility";
@@ -28,6 +29,14 @@ import { ShareStandingsImageButton } from "@/components/ShareStandingsImage";
 
 export const Route = createFileRoute("/_authenticated/_admin/admin/ligaer/$leagueId/stillinger")({
   component: AdminStandings,
+  head: () => ({ meta: [
+    { title: "Resultater og stillinger – LMU Danmark kontrolpanel" },
+    { name: "description", content: "Administrér ligaens resultater og del klassernes samlede stillinger." },
+    { property: "og:title", content: "Resultater og stillinger – LMU Danmark kontrolpanel" },
+    { property: "og:description", content: "Administrér ligaens resultater og del klassernes samlede stillinger." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
 });
 
 const DEFAULT_POINTS_TABLE = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -666,9 +675,9 @@ function DivisionEditor({
 
 
   const groupKeys = useMemo(() => {
-    return configs.length
+    return sortClassCategoryKeys(configs.length
       ? configs.map((c) => `${c.car_class}|${c.driver_category}`)
-      : Array.from(new Set(rows.map((r) => `${r.car_class}|${r.driver_category}`)));
+      : Array.from(new Set(rows.map((r) => `${r.car_class}|${r.driver_category}`))), "|");
   }, [configs, rows]);
 
   // Compute preview per session

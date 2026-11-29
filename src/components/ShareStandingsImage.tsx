@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { aggregateStandings, compareStandings, type StandingsEntry } from "@/lib/league-standings";
 import { isResultsPublished } from "@/lib/results-visibility";
+import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { computeTeamRacePoints } from "@/lib/team-points";
 import logoAsset from "@/assets/lmu-logo.png.asset.json";
 
@@ -39,7 +40,7 @@ function fit(ctx: CanvasRenderingContext2D, s: string, max: number) {
 }
 
 async function drawStandings(canvas: HTMLCanvasElement, opts: { league: string; classLabel: string; subtitle: string; rows: Row[]; teams?: boolean }) {
-  const W = 1080, PAD = 60, HEAD = 330, ROW = 72, FOOT = 110;
+  const W = 1080, PAD = 60, HEAD = 370, ROW = 72, FOOT = 110;
   const H = HEAD + Math.max(1, opts.rows.length) * ROW + FOOT;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d")!;
@@ -63,11 +64,12 @@ async function drawStandings(canvas: HTMLCanvasElement, opts: { league: string; 
   ctx.fillText(opts.teams ? "TEAMSTILLING" : "MESTERSKABSSTILLING", PAD, 200);
   // tydelig klasse-badge
   ctx.font = "900 64px system-ui, sans-serif";
-  const cw = ctx.measureText(opts.classLabel).width;
+  const classLabel = fit(ctx, opts.classLabel, W - PAD * 2 - 44);
+  const cw = ctx.measureText(classLabel).width;
   ctx.fillStyle = C.accent; ctx.beginPath(); ctx.roundRect(PAD - 4, 214, cw + 44, 84, 14); ctx.fill();
-  ctx.fillStyle = C.bg1; ctx.fillText(opts.classLabel, PAD + 18, 280);
+  ctx.fillStyle = C.bg1; ctx.fillText(classLabel, PAD + 18, 280);
   ctx.fillStyle = C.muted; ctx.font = "500 22px system-ui, sans-serif";
-  ctx.fillText(opts.subtitle, PAD + cw + 70, 268);
+  ctx.fillText(fit(ctx, opts.subtitle, W - PAD * 2), PAD, 334);
 
   // kolonner
   const xPos = PAD + 40, xName = PAD + 110, xTeam = 600, xPts = W - PAD - 20;
@@ -171,7 +173,7 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
     const cur = new Map<string, any>();
     for (const e of data.entries) if (!e.division_id && (!cur.has(`${e.user_id}|${e.car_class}`) || !e.withdrawn_at)) cur.set(`${e.user_id}|${e.car_class}`, e);
     const groups = new Map<string, Row[]>();
-    const keys = Array.from(new Set(all.map((r) => `${r.car_class}|${r.driver_category}`))).sort();
+    const keys = sortClassCategoryKeys(Array.from(new Set(all.map((r) => `${r.car_class}|${r.driver_category}`))).sort(), "|");
     for (const k of keys) {
       const rows = all.filter((r) => `${r.car_class}|${r.driver_category}` === k).sort(compareStandings);
       groups.set(k, rows.map((r, i) => {

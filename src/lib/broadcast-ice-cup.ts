@@ -14,8 +14,12 @@ export type BroadcastClass = {
 export const BROADCAST_CLASSES: BroadcastClass[] = [
   { id: "hypercar", name: "Hypercar", lmuClass: "Hypercar" },
   { id: "lmp2", name: "LMP2", lmuClass: "LMP2" },
+  { id: "lmp2-pro", name: "LMP2 PRO", lmuClass: "LMP2" },
+  { id: "lmp2-proam", name: "LMP2 PRO-AM", lmuClass: "LMP2" },
+  { id: "lmp2-am", name: "LMP2 AM", lmuClass: "LMP2" },
   { id: "lmgt3", name: "LMGT3", lmuClass: "LMGT3" },
   { id: "lmgt3-pro", name: "LMGT3 PRO", lmuClass: "LMGT3" },
+  { id: "lmgt3-proam", name: "LMGT3 PRO-AM", lmuClass: "LMGT3" },
   { id: "lmgt3-am", name: "LMGT3 AM", lmuClass: "LMGT3" },
 ];
 
@@ -44,7 +48,7 @@ export type BroadcastEntry = {
   teamId: string | null;
   teamName: string | null;
   avatarUrl: string | null;
-  category?: "PRO" | "AM";
+  category?: "PRO" | "PRO-AM" | "AM";
 };
 
 export function normalizeLmuClass(carClass: string | null | undefined): string | null {
@@ -61,14 +65,15 @@ export function broadcastClassId(
   driverCategory: string | null | undefined,
 ): string | null {
   if (lmuClass === "Hypercar") return "hypercar";
-  if (lmuClass === "LMP2") return "lmp2";
-  if (lmuClass === "LMGT3") {
+  if (lmuClass === "LMP2" || lmuClass === "LMGT3") {
     // Category comes straight from the entry list (entries.driver_category),
     // which is what the site renders. No car-model or hardcoded mapping.
     const cat = (driverCategory ?? "").trim().toLowerCase();
-    if (cat === "am" || cat.startsWith("am") || cat.includes(" am")) return "lmgt3-am";
-    if (cat === "pro" || cat.startsWith("pro")) return "lmgt3-pro";
-    return "lmgt3"; // class not split (e.g. "Open")
+    const base = lmuClass.toLowerCase();
+    if (cat.replace(/[\s_-]+/g, "") === "proam") return `${base}-proam`;
+    if (cat === "am" || cat.startsWith("am") || cat.includes(" am")) return `${base}-am`;
+    if (cat === "pro" || cat.startsWith("pro")) return `${base}-pro`;
+    return base; // class not split (e.g. "Open")
   }
   return null;
 }
@@ -109,8 +114,9 @@ export function buildEntries(
       teamId: e.team_id ?? null,
       teamName: e.team_id ? (ctx.teamNameById.get(e.team_id) ?? null) : null,
       avatarUrl: ctx.avatarByUser.get(e.user_id) ?? null,
-      ...(bc === "lmgt3-pro" ? { category: "PRO" as const } : {}),
-      ...(bc === "lmgt3-am" ? { category: "AM" as const } : {}),
+      ...(bc.endsWith("-proam") ? { category: "PRO-AM" as const } : {}),
+      ...(bc.endsWith("-pro") ? { category: "PRO" as const } : {}),
+      ...(bc.endsWith("-am") ? { category: "AM" as const } : {}),
     });
   }
   out.sort((a, b) => Number(a.carNumber) - Number(b.carNumber));

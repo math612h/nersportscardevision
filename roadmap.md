@@ -1,4 +1,12 @@
 # Roadmap – Bogføringsmodul
+## Pro-Am
+- [x] Tilføj Pro-Am i ligaoprettelse og administrativ kørertildeling
+- [x] Tilpas automatisk kategori og visningsrækkefølge
+- [x] Tilføj særskilt Pro-Am til overlay-feed
+- [x] Test og kontrollér ligaoprettelse: gemt/genåbnet kladde, mobilvalg, testdata fjernet
+- [ ] Visning i selve overlayet — blokeret: separat LMU Danmark Live Hub-projekt er skrivebeskyttet her; dets lmu-types, lmu-normalize og kategori-/farvevisninger skal understøtte PRO-AM før PRO-prefix-match
+
+## Bogføring
 - [x] Database: kontoplan, journal, triggers, roller, Stripe-, bank-, bilags-, udlægs- og backuptabeller
 - [x] Ren bogføringslogik + tests
 - [x] Stripe-synk (import, webhook-indbakke, daglig kontrol) med dubletsikring

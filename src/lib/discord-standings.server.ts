@@ -1,5 +1,6 @@
 // Bygger tekst-embeds med liga-stillinger (kørere + teams) til Discord.
 import { isResultsPublished } from "@/lib/results-visibility";
+import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { droppedRoundIds, totalAfterDrop } from "@/lib/standings-drop";
 import { computeTeamRacePoints, type LineupTeamInfo } from "@/lib/team-points";
 
@@ -152,9 +153,9 @@ export async function buildLeagueStandingsEmbeds(
   const allRows = Array.from(map.values());
 
   const configs = Array.isArray(league.class_configs) ? (league.class_configs as any[]) : [];
-  const groupKeys = configs.length
+  const groupKeys = sortClassCategoryKeys(configs.length
     ? configs.map((c) => `${c.car_class} · ${c.driver_category}`)
-    : Array.from(new Set(allRows.map((r) => `${r.car_class} · ${r.driver_category}`)));
+    : Array.from(new Set(allRows.map((r) => `${r.car_class} · ${r.driver_category}`))));
 
   const embeds: StandingsEmbed[] = [];
   for (const k of groupKeys) {

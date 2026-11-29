@@ -11,6 +11,7 @@ import { useProfileComplete } from "@/hooks/use-profile-complete";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getTrackImageFile } from "@/lib/tracks";
+import { compareCategories } from "@/lib/driver-categories";
 import { DonateButton } from "@/components/DonateButton";
 import {
   DropdownMenu,
@@ -62,6 +63,8 @@ export const Route = createFileRoute("/")({
       { name: "description", content: PAGE_DESC },
       { property: "og:title", content: PAGE_TITLE },
       { property: "og:description", content: PAGE_DESC },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { property: "og:url", content: PAGE_URL },
     ],
     links: [{ rel: "canonical", href: PAGE_URL }],
@@ -505,7 +508,7 @@ function groupTopThree(results: ResultRow[]) {
   const groups: { key: string; cls: string; label: string; top: ResultRow[]; winner: ResultRow | undefined }[] = [];
   for (const [cls, rows] of byClass) {
     const cats = Array.from(new Set(rows.map((r) => r.driver_category).filter(Boolean) as string[]))
-      .sort((a, b) => (/pro/i.test(a) ? 0 : 1) - (/pro/i.test(b) ? 0 : 1));
+      .sort(compareCategories);
     const subgroups =
       cats.length > 1
         ? cats.map((cat) => ({

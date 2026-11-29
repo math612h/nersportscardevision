@@ -29,6 +29,15 @@ const rows: RawEntry[] = [
 ];
 
 describe("ice-cup broadcast payload", () => {
+  it.each(["LMGT3", "LMP2"])("exposes Pro-Am separately for %s", (carClass) => {
+    expect(broadcastClassId(carClass, "Pro-Am")).toBe(`${carClass.toLowerCase()}-proam`);
+    const entries = buildEntries([{ user_id: "u1", driver_name: "Mathias", car_number: 30, car_class: carClass, driver_category: "Pro-Am", waitlist: false, team_id: "t1" }], ctx);
+    expect(entries[0]).toMatchObject({ category: "PRO-AM", className: `${carClass} PRO-AM`, classId: `${carClass.toLowerCase()}-proam`, teamName: "Frontline Motorsport" });
+  });
+
+  it.each(["Pro Am", "PRO-AM", "Pro_Am", "ProAm"])("does not misclassify %s as Pro", (category) => {
+    expect(broadcastClassId("LMGT3", category)).toBe("lmgt3-proam");
+  });
   it("maps LMU classes and broadcast classes", () => {
     expect(normalizeLmuClass("LMGT3")).toBe("LMGT3");
     expect(normalizeLmuClass("Hypercar")).toBe("Hypercar");

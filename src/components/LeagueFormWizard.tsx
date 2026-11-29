@@ -344,7 +344,7 @@ function ClassConfigsEditor({
                 }}
               />
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Pladserne gælder kun {c.car_class} · {c.driver_category}. Er klassen delt i Pro/Am,
+                Pladserne gælder kun {c.car_class} · {c.driver_category}. Er klassen opdelt i kategorier,
                 sættes antallet for hver kategori for sig.
               </p>
             </div>
