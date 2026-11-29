@@ -211,6 +211,13 @@
       "when": 1795981500717,
       "tag": "0029_finance_auto_receipt_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795983099509,
+      "tag": "0030_finance_rule_approval_stamps",
+      "breakpoints": true
     }
   ]
 }

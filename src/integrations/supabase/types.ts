@@ -4142,6 +4142,10 @@ export type Database = {
         Args: { payload: Json; queue_name: string }
         Returns: number
       }
+      fin_approve_rules: {
+        Args: { _approver_name: string; _note: string }
+        Returns: Json
+      }
       fin_my_roles: { Args: never; Returns: string[] }
       fin_post_entry: { Args: { _entry_id: string }; Returns: undefined }
       fin_record_stripe_posting: {

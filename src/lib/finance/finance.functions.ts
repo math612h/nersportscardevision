@@ -121,10 +121,14 @@ export const approveSetup = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const ctx = context as Ctx;
     await requireFin(ctx, true);
+    if (data.what === "rules") {
+      // Atomic: stamps every active rule + settings + approval record in one DB transaction.
+      check(await (ctx.supabase.rpc as any)("fin_approve_rules", { _approver_name: await myName(ctx), _note: data.note ?? null }));
+      return { ok: true };
+    }
     const now = new Date().toISOString();
     const patch: Record<string, unknown> =
       data.what === "cutoff" ? { cutoff_approved_at: now, cutoff_approved_by: ctx.userId }
-      : data.what === "rules" ? { rules_approved_at: now, rules_approved_by: ctx.userId }
       : data.what === "vat" ? { vat_confirmed_at: now }
       : data.what === "auto_posting_on" ? { auto_posting_enabled: true }
       : { auto_posting_enabled: false };
@@ -133,7 +137,7 @@ export const approveSetup = createServerFn({ method: "POST" })
       if (!s.cutoff_at) throw new Error("Angiv skæringspunktet først");
     }
     check(await ctx.supabase.from("fin_settings").update(patch).eq("id", 1));
-    if (data.what === "cutoff" || data.what === "rules" || data.what === "auto_posting_on") {
+    if (data.what === "cutoff" || data.what === "auto_posting_on") {
       await ctx.supabase.from("fin_approvals").upsert({
         subject_type: data.what === "auto_posting_on" ? "auto_posting" : data.what, subject_id: now, approver_id: ctx.userId,
         approver_name: await myName(ctx), decision: "approved", note: data.note ?? null,
@@ -422,8 +426,7 @@ export const saveRule = createServerFn({ method: "POST" })
     const { id, ...rest } = data;
     if (id) check(await ctx.supabase.from("fin_category_rules").update(rest).eq("id", id));
     else check(await ctx.supabase.from("fin_category_rules").insert({ ...rest, created_by: ctx.userId }));
-    // Rule changes require renewed approval
-    await ctx.supabase.from("fin_settings").update({ rules_approved_at: null, rules_approved_by: null, auto_posting_enabled: false }).eq("id", 1);
+    // Approval invalidation on real content changes is enforced by the fin_rules_guard DB trigger.
     return { ok: true };
   });
 
@@ -434,7 +437,6 @@ export const deleteRule = createServerFn({ method: "POST" })
     const ctx = context as Ctx;
     await requireFin(ctx, true);
     check(await ctx.supabase.from("fin_category_rules").delete().eq("id", data.id));
-    await ctx.supabase.from("fin_settings").update({ rules_approved_at: null, rules_approved_by: null, auto_posting_enabled: false }).eq("id", 1);
     return { ok: true };
   });
 
