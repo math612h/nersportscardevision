@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyReceipt, planReceipt, type ReceiptContext } from "./stripe-auto";
+import { classifyReceipt, planReceipt, replayBalanceSummary, type ReceiptContext } from "./stripe-auto";
 import type { CategoryRule } from "./categorize";
 
 const cutoffAt = new Date("2026-11-09T23:00:00Z"); // 10 Nov 2026 00:00 Europe/Copenhagen
@@ -90,5 +90,14 @@ describe("automatic Stripe receipts", () => {
   it("rejects inconsistent gross/fee/net and foreign currency", () => {
     expect(planReceipt({ ...donationBt, net: 14596 }, donationCtx, opts).kind).toBe("review");
     expect(planReceipt({ ...donationBt, currency: "eur" }, donationCtx, opts).kind).toBe("review");
+  });
+});
+
+describe("replayBalanceSummary", () => {
+  it("dry run projects 1.374,74 + 193,40 = 1.568,14 kr.", () => {
+    expect(replayBalanceSummary(true, 137474, 19340)).toEqual({ posted1010: 137474, projected1010: 156814 });
+  });
+  it("real replay shows the actual posted balance, never adds net again", () => {
+    expect(replayBalanceSummary(false, 156814, 19340)).toEqual({ posted1010: 156814, projected1010: null });
   });
 });

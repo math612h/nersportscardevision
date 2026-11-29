@@ -155,3 +155,11 @@ export function planReceipt(
     },
   };
 }
+
+/**
+ * Balance summary for a receipt replay. `posted1010` is read after the run, so after a real
+ * replay it already includes what was posted; only a dry run adds the would-be net on top.
+ */
+export function replayBalanceSummary(dryRun: boolean, posted1010: number, wouldRecordNet: number) {
+  return { posted1010, projected1010: dryRun ? posted1010 + wouldRecordNet : null };
+}

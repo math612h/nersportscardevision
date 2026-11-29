@@ -1,7 +1,7 @@
 import type { StripeEnv } from "@/lib/stripe.server";
 import type { CategoryRule } from "./categorize";
 import { ACC } from "./accounts";
-import { planReceipt, type ReceiptBt, type ReceiptContext, type ReceiptPlan } from "./stripe-auto";
+import { planReceipt, replayBalanceSummary, type ReceiptBt, type ReceiptContext, type ReceiptPlan } from "./stripe-auto";
 
 export const STRIPE_ACCOUNT = "default";
 const BUCKET = "accounting-docs";
@@ -124,7 +124,7 @@ export async function runReceiptReplay(env: StripeEnv, dryRun: boolean) {
     if (status.get(bt.id) === "posted") { rows.push({ ...base, result: "already_posted" }); continue; }
     try {
       const { plan, result } = await handleReceipt(env, bt, { dryRun, cfg });
-      if (plan.kind === "receipt") projectedNet += bt.net;
+      if (dryRun && plan.kind === "receipt") projectedNet += bt.net;
       rows.push({ ...base, result: result?.result ?? (plan.kind === "receipt" ? "would_record" : plan.kind),
         category: plan.kind === "receipt" ? plan.category : null, reason: plan.kind === "receipt" ? null : (plan as any).reason,
         lines: plan.kind === "receipt" ? plan.lines : null, blockers: result?.blockers ?? null });
@@ -135,5 +135,5 @@ export async function runReceiptReplay(env: StripeEnv, dryRun: boolean) {
   const { data: bal } = await sb.from("fin_journal_lines").select("debit_minor, credit_minor, fin_journal_entries!inner(status)")
     .eq("account_code", ACC.stripe).eq("fin_journal_entries.status", "posted");
   const posted1010 = (bal ?? []).reduce((s: number, l: any) => s + Number(l.debit_minor) - Number(l.credit_minor), 0);
-  return { dryRun, rows, posted1010, projected1010: posted1010 + projectedNet };
+  return { dryRun, rows, ...replayBalanceSummary(dryRun, posted1010, projectedNet) };
 }

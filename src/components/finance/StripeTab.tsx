@@ -64,7 +64,7 @@ export function StripeTab({ isFinAdmin }: { isFinAdmin: boolean }) {
                   <span className="text-xs">{r.result}{r.reason ? ` – ${r.reason}` : ""}{r.blockers?.length ? ` – ${r.blockers.join("; ")}` : ""}</span>
                 </div>
               ))}
-              <div className="pt-1 font-medium">Stripe-beholdning (1010): bogført {dkk(last.result.posted1010)} · efter disse {dkk(last.result.projected1010)}</div>
+              <div className="pt-1 font-medium">Stripe-beholdning (1010): bogført {dkk(last.result.posted1010)}{last.result.dryRun && last.result.projected1010 != null ? ` · efter disse ${dkk(last.result.projected1010)}` : ""}</div>
             </div>
           )}
         </CardContent>
