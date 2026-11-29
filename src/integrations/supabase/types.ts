@@ -4203,6 +4203,14 @@ export type Database = {
         Returns: boolean
       }
       is_steward: { Args: { _user_id: string }; Returns: boolean }
+      league_class_rebalance_plan: {
+        Args: { _car_class: string; _league_id: string }
+        Returns: {
+          entry_id: string
+          new_category: string
+          new_number: number
+        }[]
+      }
       league_is_active: { Args: { _league_id: string }; Returns: boolean }
       lmu_game_version_sort_key: {
         Args: { _version: string }
@@ -4251,6 +4259,10 @@ export type Database = {
           msg_id: number
           read_ct: number
         }[]
+      }
+      rebalance_league_class: {
+        Args: { _car_class: string; _league_id: string }
+        Returns: undefined
       }
       recompute_all_elo: { Args: never; Returns: undefined }
       recompute_all_team_ratings: { Args: never; Returns: undefined }

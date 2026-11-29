@@ -190,6 +190,13 @@
       "when": 1795685161805,
       "tag": "0026_lock_down_helper_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795977940468,
+      "tag": "0027_continuous_category_rebalance",
+      "breakpoints": true
     }
   ]
 }

@@ -1370,7 +1370,6 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
   const ensureJoinerFn = useServerFn(ensureMyJoinerPoints);
   const [open, setOpen] = useState(false);
   const [carClassSel, setCarClassSel] = useState<string>(configs[0]?.car_class ?? "");
-  const [carNumber, setCarNumber] = useState<number | null>(null);
   const [teamId, setTeamId] = useState<string>("");
   const [carModel, setCarModel] = useState<string>("");
   const [ackChecked, setAckChecked] = useState(false);
@@ -1421,17 +1420,6 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
     ? classConfigs.find((c) => c.driver_category === suggestion?.category) ?? undefined
     : classConfigs[0];
 
-
-  const { taken, available } = useMemo(() => {
-    if (!selected) return { taken: [] as number[], available: [] as number[] };
-    // Et nummer er optaget hvis nogen i ligaen bruger det — uanset klasse/kategori
-    const t = (signups ?? [])
-      .filter((s) => s.car_number != null)
-      .map((s) => s.car_number as number);
-    const a: number[] = [];
-    for (let n = selected.number_from; n <= selected.number_to; n++) if (!t.includes(n)) a.push(n);
-    return { taken: t, available: a };
-  }, [signups, selected]);
 
   // Pladser gælder pr. kategori når klassen er delt i Pro/Am
   const splitSel = isSplitClass(configs, selected?.car_class);
@@ -1495,10 +1483,7 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
   useEffect(() => {
     if (!lockedCar) return;
     if (carModel !== lockedCar.carModel) setCarModel(lockedCar.carModel);
-    if (carNumber == null && lockedCar.carNumber != null && !taken.includes(lockedCar.carNumber)) {
-      setCarNumber(lockedCar.carNumber);
-    }
-  }, [lockedCar?.carModel, lockedCar?.carNumber, carModel, carNumber, taken]);
+  }, [lockedCar?.carModel, carModel]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1506,7 +1491,6 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
     if (!signupOpen) return toastError("Tilmelding er ikke åbnet endnu.");
     if (blockedByApprovedOnly) return toastError("Denne liga er kun åben for godkendte profiler.");
     if (!selected) return toastError("Vælg en klasse.");
-    if (carNumber == null) return toastError("Vælg et kørenummer.");
     if (!carModel) return toastError("Vælg din bil.");
     if (!driverName) return toastError("Dit kørernavn mangler på profilen.");
     if (!effectiveLmu) return toastError("Indtast dit LMU-navn præcis som det står i spillet.");
@@ -1547,7 +1531,7 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
       driver_name: driverName,
       car_class: selected.car_class,
       driver_category: selected.driver_category,
-      car_number: carNumber,
+      car_number: null,
       waitlist: goesToWaitlist,
       team_id: teamId || null,
       car_model: carModel || null,
@@ -1559,7 +1543,6 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
     }
     toast.success(goesToWaitlist ? "Klassen er fyldt – du er tilføjet til ventelisten." : "Du er tilmeldt!");
     setOpen(false);
-    setCarNumber(null);
     qc.invalidateQueries({ queryKey: ["league-signups", leagueId] });
     qc.invalidateQueries({ queryKey: ["league-results", leagueId] });
     qc.invalidateQueries({ queryKey: ["profile", user.id] });
@@ -1636,7 +1619,7 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
           </div>
           <div>
             <Label>Bilklasse</Label>
-            <Select value={carClassSel} onValueChange={(v) => { setCarClassSel(v); setCarNumber(null); setCarModel(""); }}>
+            <Select value={carClassSel} onValueChange={(v) => { setCarClassSel(v); setCarModel(""); }}>
               <SelectTrigger><SelectValue placeholder="Vælg klasse" /></SelectTrigger>
               <SelectContent>
                 {carClasses.map((cls) => {
@@ -1754,25 +1737,10 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
 
               {selected && (
                 <div className="space-y-2">
-                  <Label>Kørenummer</Label>
-                  <div className="grid grid-cols-8 gap-1 rounded-md border border-border p-2 max-h-48 overflow-y-auto">
-                    {Array.from({ length: selected.number_to - selected.number_from + 1 }, (_, i) => selected.number_from + i).map((n) => {
-                      const isTaken = taken.includes(n);
-                      const isSel = carNumber === n;
-                      return (
-                        <button
-                          key={n}
-                          type="button"
-                          disabled={isTaken}
-                          onClick={() => setCarNumber(n)}
-                          className={`rounded px-1 py-1 text-xs ${isTaken ? "bg-muted text-muted-foreground line-through cursor-not-allowed" : isSel ? "bg-primary text-primary-foreground" : "bg-card border border-border hover:bg-accent"}`}
-                        >
-                          {n}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-xs text-muted-foreground">{available.length} ledige · {taken.length} optaget</p>
+                  <Label>Kørenummer og kategori</Label>
+                  <p className="rounded-md border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
+                    Du får automatisk et kørenummer inden for klassens numre. Når klassen er opdelt i kategorier, fordeles feltet igen hver gang en ny kører tilmelder sig, så din kategori og dit nummer kan ændre sig, indtil bilvalget låses.
+                  </p>
                 </div>
               )}
 
@@ -1805,7 +1773,7 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
                 </div>
               </div>
 
-              <DialogFooter><Button type="submit" disabled={carNumber == null || !carModel || !effectiveAck}>{goesToWaitlist ? "Tilmeld til venteliste" : "Tilmeld"}</Button></DialogFooter>
+              <DialogFooter><Button type="submit" disabled={!carModel || !effectiveAck}>{goesToWaitlist ? "Tilmeld til venteliste" : "Tilmeld"}</Button></DialogFooter>
             </>
           )}
 
