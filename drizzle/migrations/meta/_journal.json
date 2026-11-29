@@ -204,6 +204,13 @@
       "when": 1795981117384,
       "tag": "0028_finance_auto_stripe_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795981500717,
+      "tag": "0029_finance_auto_receipt_guards",
+      "breakpoints": true
     }
   ]
 }

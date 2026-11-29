@@ -136,6 +136,14 @@ export async function processBalanceTransaction(env: StripeEnv, bt: any, cfg?: A
       }
     } else category = { status: "review" as const, reason: "Kildeobjekt uden tilknyttet betaling" };
   }
+  // Incoming payments after the cutoff: authoritative classification + evidence via fin_record_stripe_receipt.
+  // They never use the legacy posting path, so they cannot be posted without evidence.
+  if (!historical && t.reporting_category === "charge" && t.amount > 0) {
+    const { handleReceipt } = await import("./stripe-auto.server");
+    const r = await handleReceipt(env, bt, { dryRun: false, cfg: { cutoffAt: c.cutoffAt, rules: c.rules } });
+    if (r.plan.kind === "receipt") return r.result;
+    if (r.plan.kind === "review") category = { status: "review" as const, reason: r.plan.reason };
+  }
   const d = decidePosting(t, { cutoffAt: c.cutoffAt, category });
   if (d.kind === "historical") return { result: "historical" };
   const date = new Date(t.created * 1000).toISOString().slice(0, 10);

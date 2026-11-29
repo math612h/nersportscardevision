@@ -46,6 +46,30 @@ export function StripeTab({ isFinAdmin }: { isFinAdmin: boolean }) {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Automatiske indbetalinger (donation og coaching)</CardTitle>
+          <CardDescription>Klassificeres ud fra Stripes betalingsoplysninger og hjemmesidens donations- og coachingregistreringer, aldrig ud fra beløbet. Hver indbetaling får automatisk et privat bilag. Bogføres kun, når reglerne er godkendt, moms er bekræftet og automatisk bogføring er slået til – ellers gemmes en kladde med årsagen.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={!isFinAdmin || run.isPending} onClick={() => act("receipts_dry")}>Prøvekørsel (ændrer intet)</Button>
+            <Button disabled={!isFinAdmin || run.isPending} onClick={() => { if (confirm("Behandl alle ubogførte indbetalinger efter skæringspunktet nu? Allerede bogførte springes over.")) act("receipts_replay"); }}>Behandl indbetalinger efter skæringspunktet</Button>
+          </div>
+          {last?.result?.rows && (
+            <div className="space-y-1 text-sm">
+              {(last.result.rows as any[]).map((r) => (
+                <div key={r.bt} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-border pt-1">
+                  <span className="min-w-0 truncate">{r.date.slice(0, 10)} · {r.category ?? "?"} · {dkk(r.gross)} / gebyr {dkk(r.fee)} / netto {dkk(r.net)}</span>
+                  <span className="text-xs">{r.result}{r.reason ? ` – ${r.reason}` : ""}{r.blockers?.length ? ` – ${r.blockers.join("; ")}` : ""}</span>
+                </div>
+              ))}
+              <div className="pt-1 font-medium">Stripe-beholdning (1010): bogført {dkk(last.result.posted1010)} · efter disse {dkk(last.result.projected1010)}</div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {(data?.errors?.length ?? 0) > 0 && (
         <Card>
           <CardHeader><CardTitle className="text-base">Fejllog</CardTitle></CardHeader>

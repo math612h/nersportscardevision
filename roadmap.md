@@ -19,3 +19,5 @@
 - [ ] Automatic external backup — blocked: needs a Google Drive/Dropbox connection chosen by the user
 - [ ] Live Stripe/bank/AI flows tested with real data — needs the treasurer's access and real files
 - [ ] Stripe-saldo ved skæringspunkt: CSV-download via egen files.stripe.com-forbindelse (begrænset live-nøgle, kun Files-læseadgang)
+- [x] Automatisk bogføring af donation/coaching-indbetalinger: klassifikator, bilag, prøvekørsel/genkørsel, daglig synk, tests
+- [ ] Slå automatisk bogføring til — venter på: godkendte og aktive regler, momsbekræftelse og at automatisk bogføring slås til af kassereren

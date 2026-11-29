@@ -441,7 +441,7 @@ export const deleteRule = createServerFn({ method: "POST" })
 // ---------- Stripe ----------
 export const runStripeAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i) => z.object({ env, action: z.enum(["access", "history", "recent", "inbox", "unresolved", "balance"]) }).parse(i))
+  .inputValidator((i) => z.object({ env, action: z.enum(["access", "history", "recent", "inbox", "unresolved", "balance", "receipts_dry", "receipts_replay"]) }).parse(i))
   .handler(async ({ data, context }) => {
     const ctx = context as Ctx;
     await requireFin(ctx, true);
@@ -454,6 +454,8 @@ export const runStripeAction = createServerFn({ method: "POST" })
         case "recent": return { result: await m.syncBalanceTransactions(data.env, "recent", 10) };
         case "inbox": return { result: await m.processEventInbox(data.env) };
         case "unresolved": return { result: await m.followUnresolved(data.env) };
+        case "receipts_dry": return { result: await (await import("./stripe-auto.server")).runReceiptReplay(data.env, true) };
+        case "receipts_replay": return { result: await (await import("./stripe-auto.server")).runReceiptReplay(data.env, false) };
         case "balance": {
           const b = await m.getStripeBalance(data.env);
           return { result: { available: b.available, pending: b.pending, connect_reserved: b.connect_reserved ?? [], instant_available: b.instant_available ?? [] } };
