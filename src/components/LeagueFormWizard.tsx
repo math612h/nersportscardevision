@@ -594,6 +594,7 @@ export function LeagueFormWizard({
 
   const [signupOpensAt, setSignupOpensAt] = useState<string>(toLocalInput(initial.signup_opens_at));
   const [approvedOnly, setApprovedOnly] = useState<boolean>(!!initial.approved_only);
+  const [membershipRequired, setMembershipRequired] = useState<boolean>(!!initial.membership_required);
   const [teamsAllowed, setTeamsAllowed] = useState<boolean>(!!initial.teams_allowed);
   const [discordRoleId, setDiscordRoleId] = useState<string>(initial.discord_role_id ?? "");
   const [incidentChannelId, setIncidentChannelId] = useState<string>((initial as any).incident_channel_id ?? "");
@@ -687,6 +688,7 @@ export function LeagueFormWizard({
       class_configs: cfgs as any,
       is_offseason: isOffseason,
       approved_only: approvedOnly,
+      membership_required: membershipRequired,
       teams_allowed: teamsAllowed,
       briefing_required: briefingRequired,
       separate_division_standings: separateDivisionStandings,
@@ -897,6 +899,10 @@ export function LeagueFormWizard({
                   onCheckedChange={(v) => setApprovedOnly(v === true)}
                 />
                 <span className="text-sm">Kun godkendte profiler kan tilmelde sig</span>
+              </label>
+              <label className="flex items-center gap-2 rounded-md border border-border p-2 cursor-pointer">
+                <Checkbox checked={membershipRequired} onCheckedChange={(v) => setMembershipRequired(v === true)} />
+                <span className="text-sm">Liga er kontingent betinget</span>
               </label>
               <label className="flex items-start gap-2 rounded-md border border-border p-2 cursor-pointer">
                 <Checkbox

@@ -181,6 +181,8 @@ async function handleCheckoutCompleted(session: any, env: StripeEnv) {
 
 async function handleWebhook(req: Request, env: StripeEnv) {
   const event = await verifyWebhook(req, env);
+  const { handleMembershipWebhook } = await import("@/lib/membership.server");
+  await handleMembershipWebhook(event.type, event.data.object, env);
 
   // Accounting inbox (isolated: never affects the existing payment handling)
   try {

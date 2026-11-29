@@ -52,6 +52,12 @@ export const submitTeamForLeague = createServerFn({ method: "POST" })
     if (!classes.has(data.carClass)) {
       throw new Error("Den valgte bilklasse findes ikke i ligaen");
     }
+    // Validate all selected drivers before making any team/lineup changes. DB triggers
+    // repeat this check for direct calls and Discord invitation acceptance.
+    for (const uid of data.userIds) {
+      const { error } = await (supabaseAdmin as any).rpc("membership_check_enrollment", { _league: data.leagueId, _user: uid });
+      if (error) throw new Error(error.message);
+    }
 
     // Verify all selected users are members of the team AND assigned to this car_class
     const { data: members } = await (supabaseAdmin as any)

@@ -35,11 +35,11 @@ export async function receiptContextFromStore(env: StripeEnv, bt: any): Promise<
   const piInline = typeof charge?.payment_intent === "object" ? charge.payment_intent : null;
   let pi = piInline;
   if (piId && !pi) {
-    const { data } = await sb.from("fin_stripe_objects").select("data").eq("environment", env).eq("stripe_id", piId).maybeSingle();
+    const { data } = await sb.from("fin_stripe_objects").select("data").eq("environment", env).eq("stripe_account_id", STRIPE_ACCOUNT).eq("stripe_id", piId).maybeSingle();
     pi = data?.data ?? null;
   }
   const { data: sess } = chargeId
-    ? await sb.from("fin_stripe_objects").select("data").eq("environment", env).eq("object_type", "checkout_session").eq("source_id", chargeId).limit(2)
+    ? await sb.from("fin_stripe_objects").select("data").eq("environment", env).eq("stripe_account_id", STRIPE_ACCOUNT).eq("object_type", "checkout_session").eq("source_id", chargeId).limit(2)
     : { data: [] };
   const session = sess?.length === 1 ? sess[0].data : null;
   const metadata: Record<string, string> = { ...(charge?.metadata ?? {}), ...(pi?.metadata ?? {}), ...(session?.metadata ?? {}) };
@@ -56,10 +56,15 @@ export async function receiptContextFromStore(env: StripeEnv, bt: any): Promise<
     const { data } = await sb.from("coaching_bookings").select("id, status, stripe_payment_intent_id, stripe_session_id").eq("stripe_payment_intent_id", piId).limit(2);
     booking = data?.length === 1 ? data[0] : null;
   }
+  const { data: membershipCfg } = await sb.from("membership_checkout_settings").select("stripe_account_id").eq("environment", env).maybeSingle();
+  const { data: membership } = ors && membershipCfg?.stripe_account_id
+    ? await sb.from("membership_orders").select("id,user_id,environment,status,paid_at,stripe_payment_intent_id,stripe_session_id")
+      .eq("environment", env).eq("stripe_account_id", membershipCfg.stripe_account_id).or(ors).maybeSingle()
+    : { data: null };
   return {
     environment: env, metadata, description: pi?.description ?? charge?.description ?? null,
     paymentIntentId: piId, checkoutSessionId: sessionId, chargeId,
-    donations: donations ?? [], booking: booking ?? null,
+    donations: donations ?? [], booking: booking ?? null, membership: membership ?? null,
   };
 }
 

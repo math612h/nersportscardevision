@@ -1,4 +1,11 @@
 # Roadmap – Bogføringsmodul
+## Membership-gated leagues
+- [x] Persist league checkbox and enforce membership across enrollment paths
+- [x] Authenticated one-time checkout, verified paid-webhook settlement/refunds, isolated entitlements
+- [x] Same-league return refresh, private finance evidence and membership classification
+- [x] Regression tests and preview verification of creation/editing and unchanged ungated signup; no live checkout, posting or publishing
+- [ ] End-to-end payment/return verification — caller must authorize sandbox checkout activation and a test gated league; these remain disabled as requested
+- [ ] Live activation — requires caller to publish, activate membership checkout and approve a membership → 4000 rule; existing tax approvals are preserved
 ## Pro-Am
 - [x] Tilføj Pro-Am i ligaoprettelse og administrativ kørertildeling
 - [x] Tilpas automatisk kategori og visningsrækkefølge

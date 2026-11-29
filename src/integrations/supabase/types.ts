@@ -2610,6 +2610,7 @@ export type Database = {
           id: string
           incident_channel_id: string | null
           is_offseason: boolean
+          membership_required: boolean
           name: string
           points_system: Json
           protest_tickets_per_season: number
@@ -2639,6 +2640,7 @@ export type Database = {
           id?: string
           incident_channel_id?: string | null
           is_offseason?: boolean
+          membership_required?: boolean
           name: string
           points_system?: Json
           protest_tickets_per_season?: number
@@ -2668,6 +2670,7 @@ export type Database = {
           id?: string
           incident_channel_id?: string | null
           is_offseason?: boolean
+          membership_required?: boolean
           name?: string
           points_system?: Json
           protest_tickets_per_season?: number
@@ -2680,6 +2683,115 @@ export type Database = {
           teams_allowed?: boolean
         }
         Relationships: []
+      }
+      membership_checkout_settings: {
+        Row: {
+          enabled: boolean
+          environment: string
+          stripe_account_id: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          environment: string
+          stripe_account_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          environment?: string
+          stripe_account_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      membership_orders: {
+        Row: {
+          amount_minor: number
+          created_at: string
+          currency: string
+          environment: string
+          expires_at: string
+          id: string
+          league_id: string
+          paid_at: string | null
+          period_months: number
+          rate_id: string
+          refunded_minor: number
+          status: string
+          stripe_account_id: string
+          stripe_payment_intent_id: string | null
+          stripe_session_id: string | null
+          user_id: string
+          valid_from: string | null
+          valid_until: string | null
+        }
+        Insert: {
+          amount_minor: number
+          created_at?: string
+          currency?: string
+          environment: string
+          expires_at?: string
+          id?: string
+          league_id: string
+          paid_at?: string | null
+          period_months: number
+          rate_id: string
+          refunded_minor?: number
+          status?: string
+          stripe_account_id: string
+          stripe_payment_intent_id?: string | null
+          stripe_session_id?: string | null
+          user_id: string
+          valid_from?: string | null
+          valid_until?: string | null
+        }
+        Update: {
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          environment?: string
+          expires_at?: string
+          id?: string
+          league_id?: string
+          paid_at?: string | null
+          period_months?: number
+          rate_id?: string
+          refunded_minor?: number
+          status?: string
+          stripe_account_id?: string
+          stripe_payment_intent_id?: string | null
+          stripe_session_id?: string | null
+          user_id?: string
+          valid_from?: string | null
+          valid_until?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_orders_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "membership_orders_rate_id_fkey"
+            columns: ["rate_id"]
+            isOneToOne: false
+            referencedRelation: "fin_membership_rates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "membership_orders_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       message_templates: {
         Row: {
@@ -4248,6 +4360,28 @@ export type Database = {
         }
         Returns: undefined
       }
+      membership_active_internal: { Args: { _user: string }; Returns: boolean }
+      membership_check_enrollment: {
+        Args: { _league: string; _user: string }
+        Returns: undefined
+      }
+      membership_create_order: {
+        Args: { _account: string; _env: string; _league: string; _user: string }
+        Returns: string
+      }
+      membership_settle: {
+        Args: {
+          _account: string
+          _amount: number
+          _currency: string
+          _env: string
+          _order: string
+          _pi: string
+          _session: string
+          _user: string
+        }
+        Returns: Json
+      }
       move_to_dlq: {
         Args: {
           dlq_name: string
@@ -4257,6 +4391,7 @@ export type Database = {
         }
         Returns: number
       }
+      my_membership_active: { Args: never; Returns: boolean }
       normalize_track_layout: {
         Args: { _layout: string; _track: string }
         Returns: {

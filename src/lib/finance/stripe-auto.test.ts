@@ -101,3 +101,26 @@ describe("replayBalanceSummary", () => {
     expect(replayBalanceSummary(false, 156814, 19340)).toEqual({ posted1010: 156814, projected1010: null });
   });
 });
+
+describe("verified membership receipts", () => {
+  const ctx: ReceiptContext = { ...donationCtx, donations: [], metadata: { kind: "membership", membership_order_id: "order-1", userId: "driver-1" },
+    membership: { id: "order-1", user_id: "driver-1", environment: "live", status: "paid", paid_at: "2026-11-29", stripe_payment_intent_id: donationCtx.paymentIntentId, stripe_session_id: donationCtx.checkoutSessionId } };
+  const membershipRule = { ...rule("donation", "4000"), category: "membership", match_value: "membership" } as CategoryRule;
+  it("uses actual gross/fee/net with 4000 income and private evidence identity", () => {
+    const p = planReceipt(donationBt, ctx, { ...opts, rules: [membershipRule] });
+    expect(p.kind).toBe("receipt");
+    if (p.kind !== "receipt") throw new Error("Missing plan");
+    expect(p.lines.map((l) => [l.account, l.debit, l.credit])).toEqual([["1010", 14595, 0], ["6400", 405, 0], ["4000", 0, 15000]]);
+    expect(p.evidence["source_ids"]).toMatchObject({ membership_order: "order-1" });
+  });
+  it("never infers membership from amount or unverified metadata", () => {
+    expect(classifyReceipt({ ...ctx, membership: null }).status).toBe("review");
+    expect(classifyReceipt({ ...ctx, membership: ctx.membership ? { ...ctx.membership, status: "pending", paid_at: null } : null }).status).toBe("review");
+    expect(classifyReceipt({ ...ctx, membership: ctx.membership ? { ...ctx.membership, environment: "sandbox" } : null }).status).toBe("review");
+  });
+  it("requires an approved 4000 account rule without approving it", () => {
+    const p = planReceipt(donationBt, ctx, { ...opts, rules: [] });
+    expect(p.kind === "receipt" && p.rule).toBe(null);
+    expect(planReceipt(donationBt, ctx, { ...opts, rules: [{ ...membershipRule, account_code: "4100" }] }).kind).toBe("review");
+  });
+});

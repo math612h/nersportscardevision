@@ -44,6 +44,8 @@ import { PracticeSessionsList } from "@/components/PracticeSessionsList";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { LeagueTeamsList } from "@/components/LeagueTeamsList";
 import { LeagueTeamSignupEntry } from "@/components/LeagueTeamSignupEntry";
+import { MembershipPaymentButton, useLeagueMembership } from "@/components/MembershipPayment";
+import { membershipSignupAction } from "@/lib/membership";
 
 
 export const Route = createFileRoute("/ligaer/$leagueId/")({
@@ -247,7 +249,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
     queryFn: async () => {
       const { data, error } = await supabase
         .from("leagues")
-        .select("id,name,description,banner_url,car_class,driver_category,class_configs,is_offseason,event_settings,signup_opens_at,approved_only,briefing_required,separate_division_standings,published,protest_tickets_per_season,teams_allowed")
+        .select("id,name,description,banner_url,car_class,driver_category,class_configs,is_offseason,event_settings,signup_opens_at,approved_only,briefing_required,separate_division_standings,published,protest_tickets_per_season,teams_allowed,membership_required")
         .eq("id", leagueId)
         .single();
       if (error) throw error;
@@ -447,6 +449,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
                   configs={configs}
                   signupOpensAt={(league as any)?.signup_opens_at ?? null}
                   approvedOnly={!!(league as any)?.approved_only}
+                  membershipRequired={!!league.membership_required}
                 />
               )}
             </div>
@@ -1359,8 +1362,9 @@ function TeamStandings({
 }
 
 
-function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leagueId: string; configs: ClassConfig[]; signupOpensAt: string | null; approvedOnly: boolean }) {
+function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly, membershipRequired }: { leagueId: string; configs: ClassConfig[]; signupOpensAt: string | null; approvedOnly: boolean; membershipRequired: boolean }) {
   const { user, isGuest } = useAuth();
+  const membership = useLeagueMembership(leagueId, user?.id, membershipRequired);
   const qc = useQueryClient();
   const { data: signups } = useLeagueSignups(leagueId);
   const assignDiscord = useServerFn(assignDiscordRoleForEntry);
@@ -1490,6 +1494,7 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
     if (!user) return toastError("Du skal være logget ind.");
     if (!signupOpen) return toastError("Tilmelding er ikke åbnet endnu.");
     if (blockedByApprovedOnly) return toastError("Denne liga er kun åben for godkendte profiler.");
+    if (membershipRequired && !membership.active) return toastError("Betal kontingent før tilmelding til denne liga.");
     if (!selected) return toastError("Vælg en klasse.");
     if (!carModel) return toastError("Vælg din bil.");
     if (!driverName) return toastError("Dit kørernavn mangler på profilen.");
@@ -1585,11 +1590,19 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly }: { leag
   }
   if (configs.length === 0) return null;
 
+  if (membershipSignupAction({ gated: membershipRequired, active: membership.active, available: signupOpen && !alreadySignedUp && !blockedByApprovedOnly }) === "payment") {
+    return <div className="space-y-2">
+      <MembershipPaymentButton leagueId={leagueId} disabled={membership.loading} />
+      {membership.error && <p role="alert" className="text-sm text-destructive">{membership.error}</p>}
+      {membership.returned && !membership.error && <p role="status" className="text-sm text-muted-foreground">{membership.testReturn ? "Testbetaling giver ikke adgang til kontingentbetingede ligaer." : membership.orderStatus === "paid" ? "Kontingent verificeres…" : membership.orderStatus === "expired" ? "Betalingen er udløbet." : membership.orderStatus === "refunded" ? "Kontingentbetalingen er tilbagebetalt." : membership.orderStatus === "failed" ? "Betalingen mislykkedes." : "Afventer bekræftet betaling…"}</p>}
+    </div>;
+  }
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="lg" className="gap-2 px-6 text-base font-semibold shadow-lg shadow-primary/30 ring-2 ring-primary/40 hover:shadow-primary/50 hover:scale-[1.02] transition" disabled={alreadySignedUp || !signupOpen || blockedByApprovedOnly} title={blockedByApprovedOnly ? "Kun godkendte profiler kan tilmelde sig denne liga" : undefined}>
-          <UserPlus className="h-5 w-5" /> {alreadySignedUp ? "Du er tilmeldt" : blockedByApprovedOnly ? "Kun godkendte" : signupOpen ? "Tilmeld dig" : "Tilmelding lukket"}
+          <UserPlus className="h-5 w-5" /> {alreadySignedUp ? "Du er tilmeldt" : blockedByApprovedOnly ? "Kun godkendte" : signupOpen ? membershipRequired ? "Tilmeld" : "Tilmeld dig" : "Tilmelding lukket"}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto">

@@ -11,6 +11,7 @@ import { addMembershipRate, approveSetup, listFinanceRoles, setFinanceRole, upda
 import { searchUsersForAdmin } from "@/lib/league-admin-entries.functions";
 import { dkk, parseDkkToMinor, StatusBadge, useAction } from "./shared";
 import { useOverview } from "./OverviewTab";
+import { membershipCheckoutSettings } from "@/lib/membership.functions";
 
 export function SetupTab({ isFinAdmin }: { isFinAdmin: boolean }) {
   const { data } = useOverview();
@@ -18,6 +19,9 @@ export function SetupTab({ isFinAdmin }: { isFinAdmin: boolean }) {
   const upd = useAction(useServerFn(updateFinanceSettings), ["fin"], "Gemt");
   const approve = useAction(useServerFn(approveSetup), ["fin"], "Registreret");
   const addRate = useAction(useServerFn(addMembershipRate), ["fin"], "Sats tilføjet");
+  const membershipSettingsFn = useServerFn(membershipCheckoutSettings);
+  const { data: membershipSettings } = useQuery({ queryKey: ["fin", "membership-checkout"], queryFn: () => membershipSettingsFn({ data: {} }) });
+  const setMembership = useAction(membershipSettingsFn, ["fin"], "Kontingentbetaling opdateret");
   const [cutoff, setCutoff] = useState("");
   const [vat, setVat] = useState<string | null>(null);
   const [rate, setRate] = useState({ amount: "150,00", months: "6", from: "" });
@@ -71,6 +75,10 @@ export function SetupTab({ isFinAdmin }: { isFinAdmin: boolean }) {
         <CardHeader><CardTitle className="text-base">Kontingent</CardTitle><CardDescription>Satsen er en indstilling med historik. Der oprettes ingen abonnementer eller automatiske korttræk.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           <ul className="text-sm">{(data?.rates ?? []).map((r: any) => <li key={r.id}>Fra {r.effective_from}: {dkk(r.amount_minor)} for {r.period_months} måneder{r.note ? ` – ${r.note}` : ""}</li>)}</ul>
+          {(membershipSettings ?? []).map((cfg) => <div key={cfg.environment} className="flex flex-wrap items-center gap-2 text-sm">
+            <span>Kontingentbetaling · {cfg.environment === "live" ? "Live" : "Test"}: {cfg.enabled ? "Aktiveret" : "Deaktiveret"}</span>
+            {isFinAdmin && <Button variant="outline" disabled={setMembership.isPending} onClick={() => setMembership.mutate({ data: { environment: cfg.environment as "sandbox" | "live", enabled: !cfg.enabled } })}>{cfg.enabled ? "Deaktivér" : "Aktivér"} {cfg.environment === "live" ? "live-kontingentbetaling" : "test-kontingentbetaling"}</Button>}
+          </div>)}
           {isFinAdmin && (
             <div className="flex flex-wrap items-end gap-2">
               <div><Label>Beløb</Label><Input value={rate.amount} onChange={(e) => setRate({ ...rate, amount: e.target.value })} className="w-28" /></div>

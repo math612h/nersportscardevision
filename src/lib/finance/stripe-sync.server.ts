@@ -316,6 +316,8 @@ export async function getStripeBalance(env: StripeEnv) {
 
 export async function dailyFinanceSync(env: StripeEnv) {
   const out: Record<string, unknown> = {};
+  const { reconcileMembershipOrders } = await import("@/lib/membership.server");
+  out.memberships = await reconcileMembershipOrders(env).catch((e) => ({ error: getStripeErrorMessage(e) }));
   out.inbox = await processEventInbox(env).catch((e) => ({ error: getStripeErrorMessage(e) }));
   out.recent = await syncBalanceTransactions(env, "recent", 20).catch((e) => ({ error: getStripeErrorMessage(e) }));
   out.unresolved = await followUnresolved(env).catch((e) => ({ error: getStripeErrorMessage(e) }));

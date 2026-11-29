@@ -14,6 +14,7 @@ export interface ReceiptContext {
   donations: { id: string; source: string | null; stripe_payment_intent_id: string | null; stripe_session_id: string | null }[];
   /** coaching booking named by metadata.booking_id, or linked by payment intent (legacy) */
   booking: { id: string; status: string; stripe_payment_intent_id: string | null; stripe_session_id: string | null } | null;
+  membership?: { id: string; user_id: string; environment: "sandbox" | "live"; status: string; paid_at: string | null; stripe_payment_intent_id: string | null; stripe_session_id: string | null } | null;
 }
 
 export type Classification =
@@ -37,6 +38,7 @@ export function classifyReceipt(ctx: ReceiptContext): Classification {
   const realDonations = ctx.donations.filter((d) => linked(d, ctx) && d.source !== "coaching");
   const mirrors = ctx.donations.filter((d) => linked(d, ctx) && d.source === "coaching");
   const booking = ctx.booking && linked(ctx.booking, ctx) ? ctx.booking : null;
+  const membership = ctx.membership && linked(ctx.membership, ctx) ? ctx.membership : null;
   const ids = (extra: Record<string, string>) => {
     const o: Record<string, string> = { ...extra };
     if (ctx.paymentIntentId) o.payment_intent = ctx.paymentIntentId;
@@ -45,6 +47,13 @@ export function classifyReceipt(ctx: ReceiptContext): Classification {
     return o;
   };
 
+  if (kind === "membership") {
+    if (!membership || !membership.paid_at || !["paid", "refunded"].includes(membership.status) || membership.environment !== ctx.environment
+      || membership.id !== ctx.metadata["membership_order_id"] || membership.user_id !== ctx.metadata["userId"]
+      || booking || ctx.donations.length) return { status: "review", reason: "Kontingent mangler en entydig, verificeret betalt ordre" };
+    return { status: "matched", category: "membership", basis: "Stripe kind=membership + verificeret kontingentordre", sourceIds: ids({ membership_order: membership.id }) };
+  }
+  if (membership) return { status: "review", reason: "Modstridende kontingentmetadata" };
   if (kind === "coaching") {
     if (!ctx.metadata.booking_id) return { status: "review", reason: "Coaching-betaling uden booking_id i metadata" };
     if (!ctx.booking || ctx.booking.id !== ctx.metadata.booking_id) return { status: "review", reason: "Coaching-bookingen findes ikke" };
@@ -120,9 +129,10 @@ export function planReceipt(
   const c = classifyReceipt(ctx);
   if (c.status === "review") return { kind: "review", reason: c.reason };
   const rr = ruleForCategory(opts.rules, c.category, ctx.environment);
-  if ("error" in rr) return { kind: "review", reason: rr.error! };
+  if ("error" in rr && rr.error) return { kind: "review", reason: rr.error };
+  if (c.category === "membership" && rr.rule && rr.rule.account_code !== ACC.membership) return { kind: "review", reason: "Kontingentreglen skal bruge konto 4000" };
   const income = rr.rule?.account_code ?? CATEGORY_ACCOUNT[c.category];
-  const label = c.category === "coaching" ? "Coaching" : "Donation";
+  const label = c.category === "membership" ? "Kontingent" : c.category === "coaching" ? "Coaching" : "Donation";
   const lines: Line[] = [{ account: ACC.stripe, debit: bt.net, credit: 0, memo: `${label} netto` }];
   if (bt.fee > 0) lines.push({ account: ACC.fees, debit: bt.fee, credit: 0, memo: "Stripe-gebyr" });
   lines.push({ account: income, debit: 0, credit: bt.amount, memo: `${label} brutto` });
