@@ -4159,6 +4159,22 @@ export type Database = {
         }
         Returns: Json
       }
+      fin_record_stripe_receipt: {
+        Args: {
+          _account: string
+          _bt_created: string
+          _bt_id: string
+          _date: string
+          _description: string
+          _document_id: string
+          _env: string
+          _evidence: Json
+          _explanation: string
+          _lines: Json
+          _rule_id: string
+        }
+        Returns: Json
+      }
       fin_reverse_entry: {
         Args: { _entry_id: string; _reason: string }
         Returns: string
