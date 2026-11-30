@@ -106,7 +106,11 @@ function BannerPicker({
   file,
   onFile,
   onClear,
+  label = "Billede til liga-knap",
+  aspect = "aspect-[16/9]",
 }: {
+  label?: string;
+  aspect?: string;
   pathOrUrl: string | null;
   file: File | null;
   onFile: (f: File | null) => void;
@@ -127,13 +131,13 @@ function BannerPicker({
   const src = localUrl || (pathOrUrl?.startsWith("http") ? pathOrUrl : previewUrl);
   return (
     <div className="space-y-2">
-      <Label>Billede til liga-knap</Label>
+      <Label>{label}</Label>
       {src ? (
-        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-md border border-border bg-muted">
+        <div className={cn("relative w-full overflow-hidden rounded-md border border-border bg-muted", aspect, aspect !== "aspect-[16/9]" && "max-w-[180px]")}>
           <img src={src} alt="Banner" className="h-full w-full object-cover" />
         </div>
       ) : (
-        <div className="flex aspect-[16/9] w-full items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground">
+        <div className={cn("flex w-full items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground", aspect, aspect !== "aspect-[16/9]" && "max-w-[180px]")}>
           Intet billede
         </div>
       )}
@@ -591,6 +595,8 @@ export function LeagueFormWizard({
   const [isOffseason, setIsOffseason] = useState<boolean>(!!initial.is_offseason);
   const [bannerPath, setBannerPath] = useState<string | null>(initial.banner_url ?? null);
   const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [cardPath, setCardPath] = useState<string | null>((initial as any).card_image_url ?? null);
+  const [cardFile, setCardFile] = useState<File | null>(null);
 
   const [signupOpensAt, setSignupOpensAt] = useState<string>(toLocalInput(initial.signup_opens_at));
   const [approvedOnly, setApprovedOnly] = useState<boolean>(!!initial.approved_only);
@@ -673,8 +679,10 @@ export function LeagueFormWizard({
     }
     setSubmitting(true);
     let newBanner = bannerPath;
+    let newCard = cardPath;
     try {
       if (bannerFile) newBanner = await uploadLeagueBanner(bannerFile);
+      if (cardFile) newCard = await uploadLeagueBanner(cardFile);
     } catch (e: any) {
       setSubmitting(false);
       return toast.error(e.message);
@@ -694,6 +702,7 @@ export function LeagueFormWizard({
       separate_division_standings: separateDivisionStandings,
       protest_tickets_per_season: Math.max(0, Math.floor(protestTickets || 0)),
       banner_url: newBanner,
+      card_image_url: newCard,
       event_settings: eventSettings as any,
       points_system: pointsSystem as any,
       signup_opens_at: signupOpensAt ? new Date(signupOpensAt).toISOString() : null,
@@ -866,6 +875,14 @@ export function LeagueFormWizard({
                 file={bannerFile}
                 onFile={setBannerFile}
                 onClear={() => setBannerPath(null)}
+              />
+              <BannerPicker
+                label="Forsidekort (højformat som et spillekort, fx 1000×1400 px)"
+                aspect="aspect-[5/7]"
+                pathOrUrl={cardPath}
+                file={cardFile}
+                onFile={setCardFile}
+                onClear={() => setCardPath(null)}
               />
               <label className="flex items-center gap-2 rounded-md border border-border p-2 cursor-pointer">
                 <Checkbox

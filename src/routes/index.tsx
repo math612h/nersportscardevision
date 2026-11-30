@@ -31,6 +31,7 @@ import { LivestreamSection, useLiveStatus } from "@/components/LivestreamSection
 import { useActiveLeague } from "@/hooks/use-active-league";
 import { PracticeDaySection } from "@/components/PracticeDaySection";
 import { DriverBox } from "@/components/DriverBox";
+import { EventCards } from "@/components/EventCards";
 
 const DriversBriefing = lazy(() => import("@/components/DriversBriefing").then(m => ({ default: m.DriversBriefing })));
 
@@ -312,6 +313,8 @@ function NewsHome() {
           </DropdownMenu>
         </div>
       </header>
+
+      <EventCards />
 
 
       <NextEventCard />
