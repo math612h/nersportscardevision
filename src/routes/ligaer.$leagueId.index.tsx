@@ -397,19 +397,18 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
       </Link>
 
       {view === "overview" ? <header className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        <div className="relative aspect-[21/9] w-full overflow-hidden bg-muted sm:aspect-[24/7]">
+        <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
           {bannerUrl ? (
             <img src={bannerUrl} alt={league?.name ?? ""} className="h-full w-full object-cover" loading="eager" />
           ) : (
             <div className="h-full w-full bg-gradient-to-br from-primary/30 via-primary/10 to-transparent" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-card via-card/70 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 space-y-1 p-4 sm:p-6">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">
-              {isOff ? "Off-Season event" : "Liga"}
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-4xl">{league?.name}</h1>
-          </div>
+        </div>
+        <div className="space-y-1 border-b border-border px-4 py-4 sm:px-6 sm:py-5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">
+            {isOff ? "Off-Season event" : "Liga"}
+          </p>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-4xl">{league?.name}</h1>
         </div>
 
         {/* Meta strip: next race + signup count, clean and readable */}
