@@ -19,6 +19,8 @@ export const LMU_TRACKS: TrackInfo[] = [
   { name: "Paul Ricard", layouts: ["Paul Ricard", "1a", "1av2", "1av2-short"] },
   { name: "Laguna Seca", layouts: ["Laguna Seca"] },
   { name: "Daytona", layouts: ["Road Course", "Oval"] },
+  { name: "Road Atlanta", layouts: ["Road Atlanta"] },
+  { name: "Long Beach", layouts: ["Long Beach"] },
 ];
 
 export const CAR_CLASSES = ["Hypercar", "LMP2", "LMP3", "GT-E", "LMGT3"] as const;
@@ -110,6 +112,8 @@ const TRACK_IMAGE_RULES: { match: string; file: string }[] = [
   { match: "qatar", file: "lusail.jpg" },
   { match: "interlagos", file: "interlagos.png" },
   { match: "barcelona", file: "barcelona.png" },
+  { match: "atlanta", file: "road-atlanta.jpg" },
+  { match: "long beach", file: "long-beach.jpg" },
 ];
 
 /** Filnavn-slug for en bane, fx "Laguna Seca" -> "laguna-seca". */
@@ -162,6 +166,8 @@ const TRACK_NAME_ALIASES: { match: string; canonical: string }[] = [
   { match: "silverstone", canonical: "Silverstone" },
   { match: "laguna", canonical: "Laguna Seca" },
   { match: "daytona", canonical: "Daytona" },
+  { match: "atlanta", canonical: "Road Atlanta" },
+  { match: "long beach", canonical: "Long Beach" },
 ];
 
 export function normalizeTrackName(track?: string | null): string {
