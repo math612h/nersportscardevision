@@ -1,7 +1,7 @@
 import { createFileRoute, Link, ClientOnly } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ArrowUpRight, Calendar, CalendarClock, ChevronDown, ChevronUp, EyeOff, ExternalLink, Flag, KeyRound, MapPin, MessageCircle, MessageSquare, MessageSquareWarning, MoreHorizontal, Smartphone, Trophy, Users, Video } from "lucide-react";
+import { ArrowUpRight, Calendar, CalendarClock, ChevronDown, ChevronUp, EyeOff, ExternalLink, KeyRound, MapPin, MessageCircle, MessageSquare, MessageSquareWarning, MoreHorizontal, Smartphone, Trophy, Users, Video } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -28,7 +28,6 @@ import { DonorFrame } from "@/lib/donation-tier";
 import { isResultsPublished } from "@/lib/results-visibility";
 import { ResultsStatusBadge } from "@/components/ResultsStatusBadge";
 import { LivestreamSection, useLiveStatus } from "@/components/LivestreamSection";
-import { useActiveLeague } from "@/hooks/use-active-league";
 import { PracticeDaySection } from "@/components/PracticeDaySection";
 import { DriverBox } from "@/components/DriverBox";
 import { EventCards } from "@/components/EventCards";
@@ -78,7 +77,6 @@ function NewsHome() {
   const { t } = useTranslation();
   const gated = signedIn && !profileComplete && !isGuest;
   const qc = useQueryClient();
-  const activeLeague = useActiveLeague();
   const liveStatus = useLiveStatus();
 
   const { data: pendingIncidents = 0 } = useQuery({
@@ -254,20 +252,6 @@ function NewsHome() {
           <p className="text-sm text-muted-foreground">{t("home.subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {activeLeague && (
-            <Button asChild className="gap-2">
-              <Link to="/ligaer/$leagueId" params={{ leagueId: activeLeague.id }}>
-                <Flag className="h-4 w-4" /> {activeLeague.name}
-              </Link>
-            </Button>
-          )}
-          {activeLeague && (
-            <Button asChild variant="outline" className="gap-2">
-              <Link to="/ligaer/$leagueId/stillinger" params={{ leagueId: activeLeague.id }}>
-                <Trophy className="h-4 w-4" /> Stillinger
-              </Link>
-            </Button>
-          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="gap-2">
