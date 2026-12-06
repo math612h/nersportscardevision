@@ -14,12 +14,14 @@ import {
   Send,
   ArrowUp,
   ArrowDown,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { syncDiscordRolesForLeague } from "@/lib/discord-sync.functions";
 
 import type { ClassConfig } from "@/lib/tracks";
+import { classDisplayName } from "@/lib/class-display";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -198,7 +200,7 @@ function AdminLeagues() {
                         {cfgs.length > 0
                           ? cfgs.map((c, i) => (
                               <Badge key={i} variant="outline" className="font-normal">
-                                {c.car_class} · {c.driver_category} · #{c.number_from}-{c.number_to}
+                                {classDisplayName(c)} · #{c.number_from}-{c.number_to}
                                 {c.max_drivers ? ` · maks ${c.max_drivers}` : ""}
                               </Badge>
                             ))
@@ -238,6 +240,11 @@ function AdminLeagues() {
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                     <div className="flex flex-wrap gap-1.5">
+                      <Button asChild variant="outline" size="sm" className="gap-1">
+                        <Link to="/ligaer/$leagueId" params={{ leagueId: l.id }}>
+                          <Eye className="h-3.5 w-3.5" /> Preview
+                        </Link>
+                      </Button>
                       <Button asChild variant="secondary" size="sm" className="gap-1">
                         <Link
                           to="/admin/ligaer/$leagueId/afdelinger"

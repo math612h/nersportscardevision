@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useParams, useNavigate } from "@tanstack/react-router";
 import { parseServerSetup, serverForClass, serverName, raceDateFor, hasSplitDates, type ServerKey } from "@/lib/league-servers";
+import { classDisplayName, classDisplayNameFor } from "@/lib/class-display";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowLeft, Calendar, ChevronDown, MapPin, MessageSquareWarning, UserX, UserCheck, Users, KeyRound, Lock, CheckCircle2, Timer, Trophy, Clock } from "lucide-react";
@@ -407,7 +408,7 @@ function DivisionDetail() {
           {(["server1", "server2"] as const).map((k) => {
             const d = raceDateFor(div as any, k);
             const mine = myServer === k;
-            const classes = configs.filter((c) => serverForClass(serverSetup, c.car_class, c.driver_category) === k).map((c) => `${c.car_class} ${c.driver_category}`);
+            const classes = configs.filter((c) => serverForClass(serverSetup, c.car_class, c.driver_category) === k).map(classDisplayName);
             return (
               <div key={k} className={`rounded-lg border p-3 ${mine ? "border-primary bg-primary/10" : "border-border"}`}>
                 <div className="flex items-center justify-between gap-2">
@@ -520,7 +521,7 @@ function DivisionDetail() {
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <p>
-              Du er tilbudt en reserveplads til denne afdeling i {myOffer.car_class} · {myOffer.driver_category}.
+              Du er tilbudt en reserveplads til denne afdeling i {classDisplayNameFor(configs, myOffer.car_class, myOffer.driver_category)}.
               Pladsen gælder <strong>kun denne ene afdeling</strong> — bagefter er du tilbage på ventelisten med din nuværende plads i køen.
             </p>
             <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
@@ -581,13 +582,14 @@ function DivisionDetail() {
               {Object.entries(grouped).map(([k, list]) => {
                 if (!list || list.length === 0) return null;
                 const [cls, cat] = k.split(" · ");
+                const cfg = configs.find((c) => c.car_class === cls && c.driver_category === cat);
                 const sorted = [...list].sort((a, b) => (a.car_number ?? 0) - (b.car_number ?? 0));
                 return (
                   <Card key={k}>
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm flex items-center gap-2">
-                        <span>{cls}</span>
-                        <Badge variant="outline" className="text-[10px]">{cat}</Badge>
+                        <span>{cfg ? classDisplayName(cfg) : cls}</span>
+                        {!cfg?.display_name?.trim() && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="pt-0">

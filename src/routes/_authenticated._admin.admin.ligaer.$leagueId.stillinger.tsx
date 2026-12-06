@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import type { ClassConfig } from "@/lib/tracks";
+import { classDisplayName } from "@/lib/class-display";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { parseLmuRaceFile, normalizeCarClass, findBestNameMatch } from "@/lib/lmu-parser";
 import { deleteLeagueRaceResults, setResultsConfirmed, setResultsPublished, recalcLeaguePoints, enforceLeagueDnsLimit, ensureLeagueJoinerPoints } from "@/lib/league-results.functions";
@@ -1230,13 +1231,14 @@ function DivisionEditor({
         {gridEntries.length === 0 && <p className="text-sm text-muted-foreground">Ingen kørere på grid.</p>}
         {groupKeys.map((k) => {
           const [cls, cat] = k.split("|");
+          const cfg = configs.find((c) => c.car_class === cls && c.driver_category === cat);
           const groupRows = preview[k] ?? [];
           if (groupRows.length === 0) return null;
           return (
             <div key={k} className="space-y-2">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold">{cls}</h3>
-                <Badge variant="outline" className="text-[10px]">{cat}</Badge>
+                <h3 className="text-sm font-semibold">{cfg ? classDisplayName(cfg) : cls}</h3>
+                {!cfg?.display_name?.trim() && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
               </div>
               <div className="overflow-x-auto rounded-md border border-border">
                 {session === "race" ? (

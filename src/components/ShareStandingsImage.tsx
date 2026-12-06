@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { aggregateStandings, compareStandings, type StandingsEntry } from "@/lib/league-standings";
 import { isResultsPublished } from "@/lib/results-visibility";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
+import { classDisplayNameFor, type ClassDisplayConfig } from "@/lib/class-display";
 import { computeTeamRacePoints } from "@/lib/team-points";
 import logoAsset from "@/assets/lmu-logo.png.asset.json";
 
@@ -144,7 +145,7 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
     queryKey: ["share-standings", leagueId],
     queryFn: async () => {
       const [{ data: league }, { data: divisions }, { data: entries }] = await Promise.all([
-        supabase.from("leagues").select("name,points_system").eq("id", leagueId).single(),
+        supabase.from("leagues").select("name,points_system,class_configs").eq("id", leagueId).single(),
         supabase.from("divisions").select("id,name,settings,race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
         supabase.from("entries").select("user_id,car_class,driver_category,car_number,team_id,withdrawn_at,division_id").eq("league_id", leagueId),
       ]);
@@ -220,7 +221,9 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
   useEffect(() => {
     if (!computed || !cls || !canvasRef.current) return;
     const isTeam = cls.startsWith("team:");
-    const label = isTeam ? `${cls.slice(5)} TEAMS` : cls.split("|").filter(Boolean).join(" ");
+    const [carClass = "", category = ""] = cls.split("|");
+    const configs: ClassDisplayConfig[] = Array.isArray(data?.league?.class_configs) ? data.league.class_configs as ClassDisplayConfig[] : [];
+    const label = isTeam ? `${cls.slice(5)} TEAMS` : classDisplayNameFor(configs, carClass, category);
     setBlob(null);
     void drawStandings(canvasRef.current, { league: data?.league?.name ?? "", classLabel: label, subtitle: computed.subtitle, rows: computed.groups.get(cls) ?? [], teams: isTeam })
       .then(() => canvasRef.current?.toBlob((b) => setBlob(b), "image/png"));
@@ -251,7 +254,11 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
               <Select value={cls} onValueChange={setCls}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {computed.keys.map((k) => <SelectItem key={k} value={k}>{k.startsWith("team:") ? `Teams – ${k.slice(5)}` : k.split("|").filter(Boolean).join(" ")}</SelectItem>)}
+                  {computed.keys.map((k) => {
+                    const [carClass = "", category = ""] = k.split("|");
+                    const configs: ClassDisplayConfig[] = Array.isArray(data?.league?.class_configs) ? data.league.class_configs as ClassDisplayConfig[] : [];
+                    return <SelectItem key={k} value={k}>{k.startsWith("team:") ? `Teams – ${k.slice(5)}` : classDisplayNameFor(configs, carClass, category)}</SelectItem>;
+                  })}
                 </SelectContent>
               </Select>
             </div>

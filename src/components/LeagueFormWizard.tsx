@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { parseServerSetup, classKey, type ServerSetup } from "@/lib/league-servers";
+import { classDisplayName } from "@/lib/class-display";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -285,6 +286,19 @@ function ClassConfigsEditor({
             </Button>
           </div>
           <div className="grid grid-cols-2 gap-2">
+            <div className="col-span-2">
+              <Label className="text-xs">Navn på klassen (valgfrit)</Label>
+              <Input
+                maxLength={60}
+                aria-label="Navn på klassen (valgfrit)"
+                value={c.display_name ?? ""}
+                placeholder={`${c.car_class} · ${c.driver_category}`}
+                onChange={(e) => update(i, { display_name: e.target.value })}
+              />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Vises på ligasiden, i tilmeldingen og på stillinger. Lad være tom for at bruge klasse og kategori.
+              </p>
+            </div>
             <div>
               <Label className="text-xs">Klasse</Label>
               <Select value={c.car_class} onValueChange={(v) => update(i, { car_class: v })}>
@@ -689,13 +703,20 @@ export function LeagueFormWizard({
       setSubmitting(false);
       return toast.error(e.message);
     }
+    const normalizedCfgs = cfgs.map((c) => {
+      const normalized = { ...c };
+      const displayName = c.display_name?.trim();
+      if (displayName) normalized.display_name = displayName;
+      else delete normalized.display_name;
+      return normalized;
+    });
     const first = cfgs[0];
     const payload: any = {
       name: name.trim(),
       description: desc.trim() || null,
       car_class: first.car_class,
       driver_category: first.driver_category,
-      class_configs: cfgs as any,
+      class_configs: normalizedCfgs as any,
       server_setup: serverSetup as any,
       is_offseason: isOffseason,
       approved_only: approvedOnly,
@@ -1010,7 +1031,7 @@ export function LeagueFormWizard({
                     const setTo = (two: boolean) => setServerSetup({ ...serverSetup, server2_classes: two ? [...serverSetup.server2_classes.filter((x) => x !== k), k] : serverSetup.server2_classes.filter((x) => x !== k) });
                     return (
                       <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded border border-border px-3 py-2 text-sm">
-                        <span className="min-w-0 truncate font-medium">{c.car_class} · {c.driver_category}</span>
+                        <span className="min-w-0 truncate font-medium">{classDisplayName(c)}</span>
                         <div className="flex shrink-0 gap-1">
                           <Button type="button" size="sm" variant={on2 ? "outline" : "default"} onClick={() => setTo(false)}>{serverSetup.server1_name || "Server 1"}</Button>
                           <Button type="button" size="sm" variant={on2 ? "default" : "outline"} onClick={() => setTo(true)}>{serverSetup.server2_name || "Server 2"}</Button>

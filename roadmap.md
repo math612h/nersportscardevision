@@ -1,4 +1,9 @@
 # Roadmap – Bogføringsmodul
+## Ligaopsætning og admin-preview
+- [x] Navngiv klasser uden at ændre deres tekniske klasse-/kategori-ID'er
+- [x] Giv admins en Preview-knap og adgang til alle undersider for kladder; hold kladder lukkede for andre
+- [x] Test klassenavne/adgang og typekontrollér flowet
+- [ ] Browserkontrol — blokeret: lokal preview-server accepterer forbindelser, men svarer ikke på HTML-sider efter genstart
 ## Membership-gated leagues
 - [x] Persist league checkbox and enforce membership across enrollment paths
 - [x] Authenticated one-time checkout, verified paid-webhook settlement/refunds, isolated entitlements

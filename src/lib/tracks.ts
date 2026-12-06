@@ -29,6 +29,7 @@ export { DRIVER_CATEGORIES } from "@/lib/driver-categories";
 export type ClassConfig = {
   car_class: string;
   driver_category: string;
+  display_name?: string; // optional presentation name; car_class/category remain stable IDs
   number_from: number;
   number_to: number;
   max_drivers?: number; // optional grid cap (waitlist activates when exceeded)

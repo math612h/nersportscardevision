@@ -28,6 +28,7 @@ import { DonorFrame } from "@/lib/donation-tier";
 import { computeTeamRacePoints } from "@/lib/team-points";
 import { aggregateStandings, compareStandings } from "@/lib/league-standings";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
+import { classDisplayName, classDisplayNameFor } from "@/lib/class-display";
 import { resignupLockedCar, type PreviousEntry, type CarLockSettings } from "@/lib/resignup-car-lock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -496,7 +497,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
         {(anySplit || serverSetup.server2_classes.length > 0) && (
           <div className="grid gap-2 sm:grid-cols-2">
             {(["server1", "server2"] as const).map((k) => {
-              const classes = ((Array.isArray((league as any)?.class_configs) ? (league as any).class_configs : []) as any[]).filter((c) => serverForClass(serverSetup, c.car_class, c.driver_category) === k).map((c) => `${c.car_class} ${c.driver_category}`);
+              const classes = ((Array.isArray((league as any)?.class_configs) ? (league as any).class_configs : []) as ClassConfig[]).filter((c) => serverForClass(serverSetup, c.car_class, c.driver_category) === k).map(classDisplayName);
               const mine = myServer === k;
               return (
                 <div key={k} className={`rounded-lg border p-3 ${mine ? "border-primary bg-primary/10" : "border-border"}`}>
@@ -735,7 +736,8 @@ function SeatsSummary({ leagueId, configs }: { leagueId: string; configs: ClassC
             !e.waitlist,
         ).length;
         const col = classColor(b.carClass);
-        const label = `${b.carClass}${b.category ? ` ${b.category}` : ""}`;
+        const cfg = configs.find((c) => c.car_class === b.carClass && c.driver_category === (b.category ?? ""));
+        const label = cfg ? classDisplayName(cfg) : `${b.carClass}${b.category ? ` ${b.category}` : ""}`;
         const left = b.cap == null ? null : Math.max(0, b.cap - taken);
         return (
           <Badge
@@ -860,6 +862,7 @@ function EntryClassCard({ cls, cat, cfg, classCapacity, classGridCount, list, te
   const grid = list.filter((e) => !e.waitlist).sort((a, b) => (a.car_number ?? 0) - (b.car_number ?? 0));
   const wait = list.filter((e) => e.waitlist).sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
   const col = classColor(cls);
+  const hasCustomName = !!cfg?.display_name?.trim();
   const LIMIT = 5;
   const visibleGrid = expanded ? grid : grid.slice(0, LIMIT);
   const hiddenCount = grid.length - visibleGrid.length;
@@ -869,8 +872,8 @@ function EntryClassCard({ cls, cat, cfg, classCapacity, classGridCount, list, te
       <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
         <CardTitle className="text-sm flex items-center gap-2">
           <span className={`h-2.5 w-2.5 rounded-full ${col.dot}`} />
-          <span className={col.text}>{cls}</span>
-          <Badge variant="outline" className="text-[10px]">{cat}</Badge>
+          <span className={col.text}>{cfg ? classDisplayName(cfg) : cls}</span>
+          {!hasCustomName && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
         </CardTitle>
         <span className="text-xs text-muted-foreground">
           {grid.length} på grid{classCapacity ? ` · ${classGridCount ?? grid.length}/${classCapacity} pladser` : ""}{wait.length > 0 ? ` · ${wait.length} på venteliste` : ""}
@@ -1079,6 +1082,7 @@ function Standings({ leagueId, configs, separateDivisionStandings }: { leagueId:
       <div className="space-y-4">
       {groupKeys.map((k) => {
         const [cls, cat] = k.split(" · ");
+        const cfg = configs.find((c) => c.car_class === cls && c.driver_category === cat);
         const rows = allRows
           .filter((r) => r.car_class === cls && r.driver_category === cat)
           .sort((a, b) => {
@@ -1095,8 +1099,8 @@ function Standings({ leagueId, configs, separateDivisionStandings }: { leagueId:
           <Card key={k}>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2">
-                <span>{cls}</span>
-                <Badge variant="outline" className="text-[10px]">{cat}</Badge>
+                <span>{cfg ? classDisplayName(cfg) : cls}</span>
+                {!cfg?.display_name?.trim() && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-0 overflow-x-auto">
@@ -1669,11 +1673,13 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly, membersh
               <SelectContent>
                 {carClasses.map((cls) => {
                   const col = classColor(cls);
+                  const options = configs.filter((c) => c.car_class === cls);
+                  const optionName = options.length === 1 && options[0] ? classDisplayName(options[0]) : cls;
                   return (
                     <SelectItem key={cls} value={cls}>
                       <span className="inline-flex items-center gap-2">
                         <span className={`h-2 w-2 rounded-full ${col.dot}`} />
-                        {cls}
+                        {optionName}
                       </span>
                     </SelectItem>
                   );
@@ -1686,7 +1692,7 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly, membersh
                   <span className="text-muted-foreground">Beregner din kategori…</span>
                 ) : (
                   <>
-                    <span className="font-medium">Din kategori: {suggestion.category}</span>
+                    <span className="font-medium">Din klasse: {selected ? classDisplayName(selected) : suggestion.category}</span>
                     <span className="ml-1 text-muted-foreground">
                       — tildeles automatisk og kan ikke ændres. {suggestion.reason}
                     </span>
@@ -1694,7 +1700,7 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly, membersh
                 )}
               </div>
             )}
-            {selected && !isSplit && selected.driver_category && (
+            {selected && !isSplit && selected.driver_category && !selected.display_name?.trim() && (
               <p className="mt-1 text-xs text-muted-foreground">Kategori: {selected.driver_category}</p>
             )}
           </div>
@@ -1706,7 +1712,7 @@ function SignupDialog({ leagueId, configs, signupOpensAt, approvedOnly, membersh
                 <div className="space-y-1">
                   <p className="text-sm font-semibold">Du opfylder ikke entry-kravene endnu</p>
                   <p className="text-xs text-muted-foreground">
-                    For at tilmelde dig i <span className="font-medium">{selected!.car_class}</span> skal du have mindst <span className="font-medium">10 registrerede omgangstider</span> i klassen på dit personlige leaderboard. Du har lige nu <span className="font-medium">{lbCount ?? 0}</span>.
+                    For at tilmelde dig i <span className="font-medium">{classDisplayName(selected!)}</span> skal du have mindst <span className="font-medium">10 registrerede omgangstider</span> i klassen på dit personlige leaderboard. Du har lige nu <span className="font-medium">{lbCount ?? 0}</span>.
                   </p>
                   <p className="text-xs text-muted-foreground">
                     Den nemmeste måde at få dine tider registreret er ved at downloade <span className="font-medium">LMU Danmark companion app</span> – den uploader automatisk dine omgangstider fra Le Mans Ultimate til dit leaderboard.
@@ -1880,7 +1886,7 @@ function MyChampionshipPosition({ leagueId, userId }: { leagueId: string; userId
       const [{ data: myEntries }, { data: divisions }, { data: league }, { data: leagueEntries }] = await Promise.all([
         supabase.from("entries").select("car_class,driver_category").eq("league_id", leagueId).eq("user_id", userId).is("withdrawn_at", null),
         supabase.from("divisions").select("id,settings,race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
-        supabase.from("leagues").select("points_system").eq("id", leagueId).maybeSingle(),
+        supabase.from("leagues").select("points_system,class_configs").eq("id", leagueId).maybeSingle(),
         supabase.from("entries").select("user_id,car_class,driver_category,car_number").eq("league_id", leagueId),
       ]);
       const activeEntries = (myEntries ?? []).filter((e) => e.car_class);
@@ -1890,13 +1896,14 @@ function MyChampionshipPosition({ leagueId, userId }: { leagueId: string; userId
       const completed = (divisions ?? []).filter((d: any) => d.settings?.completed && isResultsPublished(d.settings) && Array.isArray(d.settings?.results));
       const dropRounds = Math.max(0, Number((league?.points_system as any)?.drop_rounds ?? 0)) || 0;
       const allRows = aggregateStandings(completed, (leagueEntries ?? []) as { user_id: string; car_class: string; driver_category: string | null; car_number: number | null }[], dropRounds);
+      const configs = Array.isArray((league as any)?.class_configs) ? (league as any).class_configs as ClassConfig[] : [];
       return activeEntries.map((entry) => {
         const rows = allRows
           .filter((r) => r.car_class === entry.car_class && r.driver_category === (entry.driver_category ?? ""))
           .sort(compareStandings);
         const index = rows.findIndex((r) => r.user_id === userId);
         return {
-          label: `${entry.car_class} ${entry.driver_category ?? ""}`.trim(),
+          label: classDisplayNameFor(configs, entry.car_class, entry.driver_category),
           position: index < 0 ? null : index + 1,
           total: index < 0 ? 0 : rows[index].total,
         };
@@ -2229,7 +2236,7 @@ function EditEntryDialog({ leagueId }: { leagueId: string }) {
         <DialogHeader><DialogTitle>Rediger din tilmelding</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div className="rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">
-            {myEntry.car_class} · #{myEntry.car_number}
+            {classDisplayNameFor(classCfgs, myEntry.car_class, myEntry.driver_category)} · #{myEntry.car_number}
           </div>
           {cars.length > 0 && (
             <div>
