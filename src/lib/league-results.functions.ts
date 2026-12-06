@@ -1,3 +1,4 @@
+import { parseServerSetup, raceDateForResult, serverForResult } from "./league-servers";
 import { createServerFn } from "@tanstack/react-start";
 import { raceStatusFor } from "@/lib/result-status";
 import { z } from "zod";
@@ -12,6 +13,7 @@ const inputSchema = z.object({
   xml: z.string().min(50).max(5_000_000),
   round: z.number().int().min(1).max(99).optional(),
   sessionType: z.enum(["race", "qualifying"]).default("race"),
+  serverKey: z.enum(["server1", "server2"]).optional(),
 });
 
 type Matched = {
@@ -245,7 +247,7 @@ export async function ensureJoinerPoints(
   opts?: { userId?: string },
 ) {
   const { data: league, error: lErr } = await supabaseAdmin
-    .from("leagues").select("id,points_system").eq("id", leagueId).maybeSingle();
+    .from("leagues").select("id,points_system,server_setup").eq("id", leagueId).maybeSingle();
   if (lErr) throw new Error(lErr.message);
   if (!league) return { added: 0 };
   const joinerPoints = Math.max(0, Number((league.points_system as any)?.joiner_points ?? 8));
@@ -262,7 +264,7 @@ export async function ensureJoinerPoints(
     entriesQuery,
     supabaseAdmin
       .from("divisions")
-      .select("id,league_id,race_date,created_at,settings")
+      .select("id,league_id,race_date,am_race_date,created_at,settings")
       .eq("league_id", leagueId),
   ]);
   if (eErr) throw new Error(eErr.message);
@@ -277,9 +279,15 @@ export async function ensureJoinerPoints(
   });
   // Reserver (tilmelding knyttet til én afdeling) får tiltrædelsespoint for
   // alle tidligere afdelinger, når de faktisk har kørt deres afdeling.
+  const setup = parseServerSetup(league.server_setup);
+  const perEntryDate = (d: any, e: any) => {
+    const row = d.results.find((r: any) => r.user_id === e.user_id && r.car_class === e.car_class && !r.joiner) ?? e;
+    const date = raceDateForResult(setup, d.div, row);
+    return date ? Date.parse(date) : d.raceTs;
+  };
   const eligibleFrom = joinerEligibilityByKey(
     (entries ?? []) as any[],
-    divInfo.map((d) => ({ id: d.div.id, raceTs: d.raceTs, results: d.results as any })),
+    divInfo.map((d) => ({ id: d.div.id, raceTs: d.raceTs, results: d.results as any, raceTsByUserClass: new Map((entries ?? []).map((e: any) => [`${e.user_id}|${e.car_class}`, perEntryDate(d, e)])) })),
   );
   // Detaljer (navn, kategori, nummer) — foretræk ligatilmeldingen frem for reservepladsen.
   const entryByKey = new Map<string, any>();
@@ -298,10 +306,12 @@ export async function ensureJoinerPoints(
     const realKeys = new Set(realRows.map((r) => `${r.user_id}|${r.car_class}`));
     const wanted = new Map<string, StoredRaceRow>();
     for (const [key, fromTs] of eligibleFrom) {
-      if (fromTs <= raceTs) continue;
       if (realKeys.has(key)) continue;
       const e = entryByKey.get(key);
       if (!e) continue;
+      const ownRaceTs = perEntryDate({ div, results, raceTs }, e);
+      if (ownRaceTs == null || fromTs <= ownRaceTs || ownRaceTs > Date.now()) continue;
+      if (!realRows.some(r => serverForResult(setup, r) === serverForResult(setup, e))) continue;
       wanted.set(key, {
         joiner: true,
         user_id: e.user_id,
@@ -523,6 +533,7 @@ const publishSchema = z.object({
   track: z.string(),
   layout: z.string().nullable().optional(),
   round: z.number().int().min(1).max(99).optional(),
+  serverKey: z.enum(["server1", "server2"]).optional(),
   sessions: z.array(z.object({
     sessionType: z.enum(["race", "qualifying"]),
     rows: z.array(publishRowSchema),
@@ -535,88 +546,22 @@ export const publishLeagueRaceResult = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    const { data: division, error: dErr } = await supabaseAdmin
-      .from("divisions").select("id,league_id,settings").eq("id", data.divisionId).maybeSingle();
-    if (dErr) throw new Error(dErr.message);
-    if (!division || division.league_id !== data.leagueId) throw new Error("Afdeling tilhører ikke ligaen.");
-
-    for (const session of data.sessions) {
-      // Replace existing rows
-      const { error: delErr } = await supabaseAdmin
-        .from("league_results")
-        .delete()
-        .eq("division_id", data.divisionId)
-        .eq("session_type", session.sessionType);
-      if (delErr) throw new Error(delErr.message);
-
-      const rows = session.rows.map((r) => ({
-        user_id: r.user_id,
-        league_id: data.leagueId,
-        division_id: data.divisionId,
-        round: data.round ?? null,
-        track: data.track,
-        layout: data.layout ?? null,
-        car_class: r.car_class,
-        car_model: r.car_model ?? null,
-        best_lap_ms: r.best_lap_ms ?? null,
-        position: r.position,
-        points: session.sessionType === "qualifying" ? 0 : r.points,
-        session_type: session.sessionType,
-        laps: r.laps ?? null,
-        time_penalty_ms: r.time_penalty_ms ?? 0,
-        position_penalty: r.position_penalty ?? 0,
-        points_penalty: r.points_penalty ?? 0,
-        dsq: r.dsq ?? false,
-      }));
-      if (rows.length > 0) {
-        const { error: insErr } = await supabaseAdmin.from("league_results").insert(rows);
-        if (insErr) throw new Error(insErr.message);
-      }
-    }
-
-    // Mirror race session into divisions.settings.results for forsiden
-    const race = data.sessions.find((s) => s.sessionType === "race");
-    if (race) {
-      const settingsResults = race.rows.map((r) => ({
-        driver_name: r.driver_name,
-        user_id: r.user_id,
-        car_class: r.car_class,
-        car_model: r.car_model ?? null,
-        car_number: r.car_number ?? null,
-        driver_category: r.driver_category ?? null,
-        class_position: r.position,
-        position: r.position,
-        best_lap_ms: r.best_lap_ms ?? null,
-        laps: r.laps ?? null,
-        points: r.points,
-        fastest_lap: false,
-        penalty_seconds: Math.round((r.time_penalty_ms ?? 0) / 1000),
-        penalty_points: r.points_penalty ?? 0,
-        dns: false,
-        dnf: !!r.dnf,
-        dsq: !!r.dsq,
-        finished: !r.dnf && !r.dsq,
-        status: r.dsq ? "dsq" : r.dnf ? "ret" : "classified",
-      }));
-      const prev = ((division.settings as any) ?? {});
-      const newSettings = {
-        ...prev,
-        completed: true,
-        completed_at: prev.completed && prev.completed_at ? prev.completed_at : new Date().toISOString(),
-        results_confirmed: false,
-        results_confirmed_at: null,
-        results: settingsResults,
-      };
-
-      await supabaseAdmin.from("divisions").update({ settings: newSettings }).eq("id", data.divisionId);
-    }
-
-    // Tildel tiltrædelsespoint for sene tilmeldinger i denne afdeling m.fl.
-    await ensureJoinerPoints(supabaseAdmin, data.leagueId);
-    // DNS-grænsen håndhæves først når en admin bekræfter resultaterne
-    // (setResultsConfirmed) — aldrig på en frisk, ukontrolleret upload.
-
+    const { data: division, error: dErr } = await supabaseAdmin.from("divisions").select("league_id,leagues(server_setup)").eq("id",data.divisionId).single();
+    if (dErr) throw dErr;
+    if (division.league_id !== data.leagueId) throw new Error("Afdeling tilhører ikke ligaen.");
+    const setup = parseServerSetup(division.leagues?.server_setup);
+    const keys = new Set(data.sessions.flatMap(session => session.rows.map(row => serverForResult(setup,row))));
+    if (!data.serverKey && keys.size > 1) throw new Error("Vælg én server pr. upload.");
+    const server = data.serverKey ?? [...keys][0] ?? "server1";
+    const race = data.sessions.find(session => session.sessionType === "race")?.rows.map(r => ({
+      ...r, class_position: r.position, source_position: r.position, finish_time_ms: r.finish_ms ?? 0,
+      penalty_seconds: r.time_penalty_ms / 1000, penalty_points: r.points_penalty,
+      server_key: server, status: r.dsq ? "dsq" : r.dnf ? "ret" : "classified",
+    }));
+    const quali = data.sessions.find(session => session.sessionType === "qualifying")?.rows.map(r => ({ ...r, class_position: r.position, server_key: server }));
+    const { error } = await supabaseAdmin.rpc("save_server_results", { _division: data.divisionId, _server: server, _race: race ?? null, _quali: quali ?? null, _round: data.round });
+    if (error) throw error;
+    await ensureJoinerPoints(supabaseAdmin,data.leagueId);
     return { ok: true };
   });
 
@@ -631,7 +576,7 @@ export const uploadLeagueRaceResult = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const [{ data: league, error: lErr }, { data: division, error: dErr }] = await Promise.all([
-      supabaseAdmin.from("leagues").select("id,points_system").eq("id", data.leagueId).maybeSingle(),
+      supabaseAdmin.from("leagues").select("id,points_system,server_setup").eq("id", data.leagueId).maybeSingle(),
       supabaseAdmin.from("divisions").select("id,league_id,track,layout,settings").eq("id", data.divisionId).maybeSingle(),
     ]);
     if (lErr) throw new Error(lErr.message);
@@ -701,41 +646,19 @@ export const uploadLeagueRaceResult = createServerFn({ method: "POST" })
       });
     }
 
-    const { error: delErr } = await supabaseAdmin
-      .from("league_results").delete()
-      .eq("division_id", data.divisionId).eq("session_type", data.sessionType);
-    if (delErr) throw new Error(delErr.message);
-    const dbRows = resultRows.map(({ _dnf, ...rest }) => rest);
-    const { error: insErr } = await supabaseAdmin.from("league_results").insert(dbRows);
-    if (insErr) throw new Error(insErr.message);
-
-    if (data.sessionType === "race") {
-      const raceRows = resultRows.filter((r) => r.session_type === "race");
-      const driverNameById = new Map<string, string>();
-      for (const m of matched) driverNameById.set(m.user_id, m.driver_name);
-      const settingsResults = raceRows.map((r) => {
-        const ent = matched.find((m) => m.user_id === r.user_id && m.car_class === r.car_class);
-        return {
-          driver_name: driverNameById.get(r.user_id) ?? "",
-          user_id: r.user_id, car_class: r.car_class, car_model: r.car_model,
-          car_number: ent?.car_number ?? null, driver_category: ent?.driver_category ?? null,
-          class_position: r.position, position: r.position, best_lap_ms: r.best_lap_ms,
-          laps: r.laps, points: r.points, dns: false, dnf: !!r._dnf,
-          finished: !r._dnf,
-          status: r._dnf ? "dnf" : "classified",
-        };
-      });
-      const prevSettings = ((division.settings as any) ?? {});
-      const newSettings = {
-        ...prevSettings,
-        completed: true,
-        completed_at: prevSettings.completed && prevSettings.completed_at ? prevSettings.completed_at : new Date().toISOString(),
-        results_confirmed: false,
-        results_confirmed_at: null,
-        results: settingsResults,
-      };
-      await supabaseAdmin.from("divisions").update({ settings: newSettings }).eq("id", data.divisionId);
-    }
+    const setup = parseServerSetup(league.server_setup);
+    const keys = new Set(matched.map(row => serverForResult(setup,row)));
+    if (!data.serverKey && keys.size > 1) throw new Error("Vælg én server pr. upload.");
+    const server = data.serverKey ?? [...keys][0] ?? "server1";
+    const copy = resultRows.map(r => {
+      const entry = matched.find(m => m.user_id === r.user_id && m.car_class === r.car_class);
+      return { ...r, driver_name: entry?.driver_name ?? "Kører", driver_category: entry?.driver_category ?? null, car_number: entry?.car_number ?? null,
+        class_position: r.position, source_position: r.position, finish_time_ms: entry?.finish_ms ?? 0, server_key: server,
+        dns: false, dnf: !!r._dnf, status: r._dnf ? "dnf" : "classified" };
+    });
+    const { error: saveError } = await supabaseAdmin.rpc("save_server_results", { _division: data.divisionId, _server: server,
+      _race: data.sessionType === "race" ? copy : null, _quali: data.sessionType === "qualifying" ? copy : null, _round: data.round });
+    if (saveError) throw saveError;
     await ensureJoinerPoints(supabaseAdmin, data.leagueId);
     // DNS-grænsen håndhæves først ved bekræftelse af resultaterne.
     return { inserted: resultRows.length, leaderboard_inserted: 0, unmatched, track, layout };
@@ -793,7 +716,7 @@ export const recalcLeaguePoints = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: league, error: lErr } = await supabaseAdmin
-      .from("leagues").select("id,points_system").eq("id", data.leagueId).maybeSingle();
+      .from("leagues").select("id,points_system,server_setup").eq("id", data.leagueId).maybeSingle();
     if (lErr) throw new Error(lErr.message);
     if (!league) throw new Error("Liga findes ikke.");
     const table: number[] = Array.isArray((league.points_system as any)?.points_per_position)
@@ -860,131 +783,14 @@ export const applyProtestRuling = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => protestRulingSchema.parse(input))
   .handler(async ({ data, context }) => {
-    await assertAdminOrSteward(context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: protest, error: protestError } = await supabaseAdmin
-      .from("protests")
-      .select("id,division_id,verdict_details,divisions(id,league_id,settings,leagues(points_system))")
-      .eq("id", data.protestId)
-      .maybeSingle();
-    if (protestError) throw new Error(protestError.message);
-    const division = (protest as any)?.divisions;
-    if (!protest || !division) throw new Error("Protesten eller afdelingen findes ikke.");
-
-    const needsTargets = ["warning", "time_penalty", "point_penalty", "disqualified"].includes(data.outcome);
-    if (needsTargets && data.penalizedUserIds.length === 0) throw new Error("Vælg mindst én kører.");
-    if (data.outcome === "time_penalty" && data.seconds <= 0) throw new Error("Angiv antal sekunder.");
-    if (data.outcome === "point_penalty" && data.points <= 0) throw new Error("Angiv antal point.");
-
-    const nextApplied: Record<string, AppliedPenalty> = {};
-    for (const userId of data.penalizedUserIds) {
-      if (data.outcome === "time_penalty") nextApplied[userId] = { seconds: data.seconds };
-      else if (data.outcome === "point_penalty") nextApplied[userId] = { points: data.points };
-      else if (data.outcome === "disqualified") nextApplied[userId] = { dsq: true };
-    }
-
-    // Deterministisk: byg det samlede straf-map for afdelingen ud fra ALLE afgjorte
-    // protester (denne afgørelse erstatter sin egen tidligere version), i stedet for
-    // at lægge til/trække fra på de eksisterende rækker. Så kan samme afgørelse gemmes
-    // flere gange uden at straffen hober sig op.
-    const { data: otherProtests, error: otherError } = await supabaseAdmin
-      .from("protests")
-      .select("id,verdict_details,status")
-      .eq("division_id", division.id)
-      .eq("status", "ruled");
-    if (otherError) throw new Error(otherError.message);
-
-    type Totals = { seconds: number; points: number; dsq: boolean };
-    const emptyTotals = (): Totals => ({ seconds: 0, points: 0, dsq: false });
-    const addPenalty = (map: Map<string, Totals>, userId: string, p: AppliedPenalty) => {
-      const cur = map.get(userId) ?? emptyTotals();
-      cur.seconds += Math.max(0, Number(p.seconds ?? 0));
-      cur.points += Math.max(0, Number(p.points ?? 0));
-      cur.dsq = cur.dsq || !!p.dsq;
-      map.set(userId, cur);
-    };
-
-    // stored = straffe som protesterne allerede har lagt på rækkerne (inkl. denne protests
-    // tidligere version). next = straffene efter denne afgørelse. Differencen mellem
-    // rækkens nuværende værdi og "stored" er manuelt indtastede straffe, som bevares.
-    const stored = new Map<string, Totals>();
-    const next = new Map<string, Totals>();
-    for (const other of otherProtests ?? []) {
-      const applied = (((other as any).verdict_details ?? {}).applied_penalties ?? {}) as Record<string, AppliedPenalty>;
-      for (const [userId, p] of Object.entries(applied)) {
-        addPenalty(stored, userId, p ?? {});
-        if ((other as any).id !== data.protestId) addPenalty(next, userId, p ?? {});
-      }
-    }
-    for (const [userId, p] of Object.entries(nextApplied)) addPenalty(next, userId, p);
-
-    const settings = (division.settings ?? {}) as Record<string, unknown>;
-    const source: StoredRaceRow[] = Array.isArray(settings.results) ? settings.results : [];
-    const adjusted = source.map((row) => {
-      if (!row.user_id) return row;
-      const was = stored.get(row.user_id) ?? emptyTotals();
-      const now = next.get(row.user_id) ?? emptyTotals();
-      if (was.seconds === now.seconds && was.points === now.points && was.dsq === now.dsq) return row;
-      const manualSeconds = Math.max(0, Number(row.penalty_seconds ?? 0) - was.seconds);
-      const manualPoints = Math.max(0, Number(row.penalty_points ?? 0) - was.points);
-      return {
-        ...row,
-        penalty_seconds: manualSeconds + now.seconds,
-        penalty_points: manualPoints + now.points,
-        dsq: now.dsq ? true : was.dsq ? false : !!row.dsq,
-      };
+    const { error } = await context.supabase.rpc("rule_server_protest", {
+      _protest: data.protestId, _outcome: data.outcome, _reason: data.reason,
+      _targets: data.penalizedUserIds, _seconds: data.seconds, _points: data.points,
     });
-
-    const [{ data: entries, error: entriesError }] = await Promise.all([
-      supabaseAdmin.from("entries").select("user_id,car_class,driver_category").eq("league_id", division.league_id).is("division_id", null),
-    ]);
-    if (entriesError) throw new Error(entriesError.message);
-    const categoryMap = new Map<string, string>();
-    for (const entry of entries ?? []) {
-      if (entry.driver_category) categoryMap.set(`${entry.user_id}|${entry.car_class}`, entry.driver_category);
-    }
-    const pointsSystem = (division.leagues?.points_system ?? {}) as any;
-    const pointsTable = Array.isArray(pointsSystem.points_per_position)
-      ? pointsSystem.points_per_position.map((value: unknown) => Number(value) || 0)
-      : [];
-    const recalculated = recalculateStoredRaceRows(
-      adjusted,
-      pointsTable,
-      Math.max(0, Math.min(100, Number(pointsSystem.min_finish_percent ?? 0))),
-      categoryMap,
-    );
-
-    const details: Record<string, unknown> = {
-      penalized_user_ids: data.penalizedUserIds,
-      applied_penalties: nextApplied,
-    };
-    if (data.outcome === "time_penalty") details.seconds = data.seconds;
-    if (data.outcome === "point_penalty") details.points = data.points;
-
-    // Gem afgørelsen FØR resultaterne skrives. Fejler noget bagefter, er straffen
-    // registreret, så et nyt forsøg genberegner samme tal i stedet for at lægge oveni.
-    const { error: rulingError } = await supabaseAdmin
-      .from("protests")
-      .update({
-        status: "ruled",
-        verdict_outcome: data.outcome,
-        verdict_reason: data.reason,
-        verdict_details: details as any,
-        ruled_by: context.userId,
-        ruled_at: new Date().toISOString(),
-      })
-      .eq("id", data.protestId);
-    if (rulingError) throw new Error(rulingError.message);
-
-    const { error: divisionError } = await supabaseAdmin
-      .from("divisions")
-      .update({ settings: { ...settings, results: recalculated as any, results_confirmed: false, results_confirmed_at: null } })
-      .eq("id", division.id);
-    if (divisionError) throw new Error(divisionError.message);
-    await syncStoredRaceRowsToLeagueResults(supabaseAdmin, division.id, recalculated, division.league_id);
-
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
+
 
 
 // =============================================================
@@ -995,6 +801,7 @@ const confirmSchema = z.object({
   leagueId: z.string().uuid(),
   divisionId: z.string().uuid(),
   confirmed: z.boolean(),
+  serverKey: z.enum(["server1", "server2", "both"]).default("both"),
 });
 
 export const setResultsConfirmed = createServerFn({ method: "POST" })
@@ -1009,15 +816,7 @@ export const setResultsConfirmed = createServerFn({ method: "POST" })
     if (dErr) throw new Error(dErr.message);
     if (!division || division.league_id !== data.leagueId) throw new Error("Afdeling tilhører ikke ligaen.");
 
-    const prev = ((division.settings as any) ?? {});
-    const newSettings = {
-      ...prev,
-      results_confirmed: data.confirmed,
-      results_confirmed_at: data.confirmed ? new Date().toISOString() : null,
-      results_confirmed_by: data.confirmed ? context.userId : null,
-    };
-    const { error: uErr } = await supabaseAdmin
-      .from("divisions").update({ settings: newSettings }).eq("id", data.divisionId);
+    const { error: uErr } = await context.supabase.rpc("confirm_server_results", { _division: data.divisionId, _server: data.serverKey, _confirmed: data.confirmed });
     if (uErr) throw new Error(uErr.message);
 
     // Bekræftede resultater er endelige — først nu må DNS-grænsen håndhæves,

@@ -40,3 +40,17 @@ export function lastStart(div: { race_date?: string | null; am_race_date?: strin
   const m = Math.max(isNaN(a) ? -Infinity : a, isNaN(b) ? -Infinity : b);
   return Number.isFinite(m) ? new Date(m).toISOString() : null;
 }
+
+export type ServerRaceRow = { car_class?: string | null; driver_category?: string | null; source_server?: string | null; server_key?: string | null };
+export function serverForResult(setup: ServerSetup, row: ServerRaceRow): ServerKey {
+  if (row.server_key === 'server2' || row.source_server === 'am') return 'server2';
+  if (row.server_key === 'server1' || row.source_server === 'pro') return 'server1';
+  return serverForClass(setup, row.car_class, row.driver_category);
+}
+export function raceDateForResult(setup: ServerSetup, division: { race_date?: string | null; am_race_date?: string | null }, row: ServerRaceRow) {
+  return raceDateFor(division, serverForResult(setup, row));
+}
+/** Shared dates produce one schedule line, split dates retain each server's name. */
+export function serverSchedule(setup: ServerSetup, division: { name: string; race_date?: string | null; am_race_date?: string | null }) {
+  return (hasSplitDates(division) ? ['server1', 'server2'] as const : ['server1'] as const).map(key => ({ name: hasSplitDates(division) ? `${division.name} · ${serverName(setup, key)}` : `${division.name} · ${setup.server1_name} / ${setup.server2_name}`, date: raceDateFor(division, key), server: key }));
+}

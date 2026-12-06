@@ -12,6 +12,9 @@
 export type TeamRaceResultRow = {
   user_id?: string | null;
   car_class: string;
+  driver_category?: string | null;
+  source_server?: string | null;
+  server_key?: string | null;
   class_position?: number | null;
   position?: number | null;
   dns?: boolean | null;
@@ -78,10 +81,13 @@ export function computeTeamRacePoints(args: {
    * udelukke kørere, der først er tilføjet lineupet efter denne afdeling.
    */
   raceDate?: string | Date | null;
+  raceDateForRow?: (row: TeamRaceResultRow) => string | null;
 }): Map<string, TeamPointsResult[]> {
   const { results, teams, pointsPerPosition, raceDate } = args;
-  const raceTs = raceDate ? new Date(raceDate).getTime() : null;
   const countsForRace = (t: LineupTeamInfo, uid: string) => {
+    const ownRow = results.find(r => r.user_id === uid && r.car_class === t.carClass);
+    const ownDate = ownRow && args.raceDateForRow ? args.raceDateForRow(ownRow) : null;
+    const raceTs = ownDate ? Date.parse(ownDate) : (raceDate ? new Date(raceDate).getTime() : null);
     if (raceTs == null || !Number.isFinite(raceTs)) return true;
     const from = t.effectiveFrom?.get(uid);
     if (from) {

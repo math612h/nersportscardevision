@@ -1,3 +1,4 @@
+import { parseServerSetup, raceDateForResult } from "@/lib/league-servers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Image as ImageIcon, Download, Copy, Share2 } from "lucide-react";
@@ -145,8 +146,8 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
     queryKey: ["share-standings", leagueId],
     queryFn: async () => {
       const [{ data: league }, { data: divisions }, { data: entries }] = await Promise.all([
-        supabase.from("leagues").select("name,points_system,class_configs").eq("id", leagueId).single(),
-        supabase.from("divisions").select("id,name,settings,race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
+        supabase.from("leagues").select("name,points_system,class_configs,server_setup").eq("id", leagueId).single(),
+        supabase.from("divisions").select("id,name,settings,race_date,am_race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
         supabase.from("entries").select("user_id,car_class,driver_category,car_number,team_id,withdrawn_at,division_id").eq("league_id", leagueId),
       ]);
       const teamIds = Array.from(new Set((entries ?? []).map((e: any) => e.team_id).filter(Boolean)));
@@ -196,13 +197,15 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
     const tAgg = new Map<string, { info: any; rounds: Record<string, { points: number; rank: number }>; total: number }>();
     for (const t of infos) tAgg.set(`${t.carClass}|${t.teamId}`, { info: t, rounds: {}, total: 0 });
     for (const d of completed as any[]) {
-      const ranked = computeTeamRacePoints({ results: d.settings?.results ?? [], teams: infos as any, pointsPerPosition, raceDate: d.race_date ?? null });
+      const ranked = computeTeamRacePoints({ results: d.settings?.results ?? [], teams: infos as any, pointsPerPosition, raceDate: d.race_date ?? null, raceDateForRow: row => raceDateForResult(parseServerSetup(data.league?.server_setup), d, row) });
       for (const [c, list] of ranked.entries()) for (const t of list) {
+        if (!(d.settings?.results ?? []).some((r: any) => r.car_class === c)) continue;
         const a = tAgg.get(`${c}|${t.teamId}`); if (!a) continue;
         a.rounds[d.id] = { points: t.points, rank: t.rank }; a.total += t.points;
       }
     }
     if (drop > 0 && completed.length > drop) for (const a of tAgg.values()) {
+      if (Object.keys(a.rounds).length <= drop) continue;
       const scored = Object.values(a.rounds).filter((s) => s.rank > 0).sort((x, y) => x.points - y.points);
       for (const s of scored.slice(0, drop)) a.total -= s.points;
     }

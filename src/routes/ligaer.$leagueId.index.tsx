@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
-import { parseServerSetup, serverForClass, serverName, raceDateFor, hasSplitDates, lastStart, type ServerKey } from "@/lib/league-servers";
+import { parseServerSetup, raceDateForResult, serverForClass, serverName, raceDateFor, hasSplitDates, lastStart, type ServerSetup, type ServerKey } from "@/lib/league-servers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { Calendar, BookOpen, ArrowLeft, ChevronDown, ChevronRight, MapPin, UserPlus, UserMinus, Users, Trophy, ArrowUpRight, CheckCircle2, KeyRound, Settings as SettingsIcon, Timer, Shield, Lock, Gift } from "lucide-react";
@@ -318,7 +318,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
   const isSignedUp = !!mySignup;
   const serverSetup = parseServerSetup((league as any)?.server_setup);
   const myServer: ServerKey | null = mySignup && (mySignup as any).car_class ? serverForClass(serverSetup, (mySignup as any).car_class, (mySignup as any).driver_category) : null;
-  const dateForMe = (d: any): string | null => (myServer ? raceDateFor(d, myServer) : d.race_date ?? null);
+  const dateForMe = (d: any): string | null => (myServer ? raceDateFor(d, myServer) : [d.race_date,d.am_race_date].filter((date): date is string => !!date && Date.parse(date) > Date.now()).sort()[0] ?? lastStart(d));
   // Practice sessions er nu synlige for alle.
   const canSeeLobby = !!user && (isAdmin || isSteward || (isApproved && isSignedUp));
 
@@ -382,8 +382,8 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
   const nextDivision = useMemo(() => {
     const now = Date.now();
     return (divisions ?? [])
-      .filter((d: any) => { const t = myServer ? raceDateFor(d, myServer) : lastStart(d); return !d.settings?.completed && t && new Date(t).getTime() > now; })
-      .sort((a: any, b: any) => new Date(a.race_date ?? 0).getTime() - new Date(b.race_date ?? 0).getTime())[0] as any | undefined;
+      .filter((d: any) => { const t = myServer ? raceDateFor(d, myServer) : lastStart(d); return t && new Date(t).getTime() > now; })
+      .sort((a: any, b: any) => Date.parse((myServer ? raceDateFor(a,myServer) : lastStart(a)) ?? "") - Date.parse((myServer ? raceDateFor(b,myServer) : lastStart(b)) ?? ""))[0] as any | undefined;
   }, [divisions, myServer]);
   const anySplit = (divisions ?? []).some((d: any) => hasSplitDates(d));
 
@@ -477,7 +477,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
         </>
       )}
 
-      {view === "entryliste" && league && <SignupsList leagueId={leagueId} configs={configs} />}
+      {view === "entryliste" && league && <SignupsList leagueId={leagueId} configs={configs} setup={serverSetup} />}
 
       {view === "teams" && (league as any)?.teams_allowed && !isGuest && <LeagueTeamSignupEntry leagueId={leagueId} />}
       {view === "teams" && (league as any)?.teams_allowed && <LeagueTeamsList leagueId={leagueId} />}
@@ -758,7 +758,7 @@ function SeatsSummary({ leagueId, configs }: { leagueId: string; configs: ClassC
 
 
 
-function SignupsList({ leagueId, configs }: { leagueId: string; configs: ClassConfig[] }) {
+function SignupsList({ leagueId, configs, setup }: { leagueId: string; configs: ClassConfig[]; setup: ServerSetup }) {
   const { data } = useLeagueSignups(leagueId);
   const { user: ratingsUser } = useAuth();
 
@@ -832,6 +832,7 @@ function SignupsList({ leagueId, configs }: { leagueId: string; configs: ClassCo
               cls={cls}
               cat={cat}
               cfg={cfg}
+              serverLabel={serverName(setup, serverForClass(setup, cls, cat))}
               classCapacity={cap}
               classGridCount={classGrid}
               list={list}
@@ -847,10 +848,11 @@ function SignupsList({ leagueId, configs }: { leagueId: string; configs: ClassCo
   );
 }
 
-function EntryClassCard({ cls, cat, cfg, classCapacity, classGridCount, list, teamMap, ratingMap, approvedMap }: {
+function EntryClassCard({ cls, cat, cfg, serverLabel, classCapacity, classGridCount, list, teamMap, ratingMap, approvedMap }: {
   cls: string;
   cat: string;
   cfg: ClassConfig | undefined;
+  serverLabel: string;
   classCapacity?: number | null;
   classGridCount?: number;
   list: Array<{ id: string; user_id: string; driver_name: string; car_class: string; driver_category: string; car_number: number | null; waitlist: boolean; created_at: string; team_id?: string | null; car_model?: string | null }>;
@@ -873,6 +875,7 @@ function EntryClassCard({ cls, cat, cfg, classCapacity, classGridCount, list, te
         <CardTitle className="text-sm flex items-center gap-2">
           <span className={`h-2.5 w-2.5 rounded-full ${col.dot}`} />
           <span className={col.text}>{cfg ? classDisplayName(cfg) : cls}</span>
+          <Badge variant="secondary" className="text-[10px]">{serverLabel}</Badge>
           {!hasCustomName && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
         </CardTitle>
         <span className="text-xs text-muted-foreground">
@@ -960,7 +963,7 @@ function Standings({ leagueId, configs, separateDivisionStandings }: { leagueId:
   const { data: league } = useQuery({
     queryKey: ["league-standings", leagueId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("leagues").select("points_system").eq("id", leagueId).maybeSingle();
+      const { data, error } = await supabase.from("leagues").select("points_system,server_setup").eq("id", leagueId).maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -971,7 +974,7 @@ function Standings({ leagueId, configs, separateDivisionStandings }: { leagueId:
     queryFn: async () => {
       const { data, error } = await supabase
         .from("divisions")
-        .select("id,name,settings,race_date")
+        .select("id,name,settings,race_date,am_race_date")
         .eq("league_id", leagueId)
         .order("race_date", { ascending: true, nullsFirst: false });
       if (error) throw error;
@@ -1100,6 +1103,7 @@ function Standings({ leagueId, configs, separateDivisionStandings }: { leagueId:
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2">
                 <span>{cfg ? classDisplayName(cfg) : cls}</span>
+                <Badge variant="secondary" className="text-[10px]">{serverName(parseServerSetup(league?.server_setup), serverForClass(parseServerSetup(league?.server_setup), cls, cat))}</Badge>
                 {!cfg?.display_name?.trim() && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
               </CardTitle>
             </CardHeader>
@@ -1150,8 +1154,9 @@ function Standings({ leagueId, configs, separateDivisionStandings }: { leagueId:
                           const ent = r.user_id
                             ? (leagueEntries ?? []).find((e) => e.user_id === r.user_id && e.car_class === r.car_class && !e.division_id)
                             : undefined;
-                          const raceAt = d.race_date ? new Date(d.race_date).getTime() : null;
-                          const wasOnGrid = !!ent && !ent.waitlist && raceAt != null &&
+                          const ownDate = raceDateForResult(parseServerSetup(league?.server_setup), d, ent ?? { car_class: r.car_class, driver_category: r.driver_category });
+                          const raceAt = ownDate ? Date.parse(ownDate) : null;
+                          const wasOnGrid = !!ent && !ent.waitlist && raceAt != null && raceAt <= Date.now() &&
                             new Date(ent.created_at).getTime() < raceAt &&
                             (!ent.withdrawn_at || new Date(ent.withdrawn_at).getTime() > raceAt);
                           if (wasOnGrid) return <td key={d.id} className="py-1.5 px-1 text-center"><ResultStatusBadge status="dns" /></td>;
@@ -1229,10 +1234,11 @@ function TeamStandings({
           .select("id, team_id, car_class, status, teams:team_id(id, name, logo_url), league_team_lineup(user_id, status, effective_from, effective_until)")
           .eq("league_id", leagueId)
           .eq("status", "confirmed"),
-        supabase.from("leagues").select("points_system").eq("id", leagueId).maybeSingle(),
+        supabase.from("leagues").select("points_system,server_setup").eq("id", leagueId).maybeSingle(),
       ]);
       if (error) throw error;
       return {
+        serverSetup: parseServerSetup(leagueRow?.server_setup),
         entries: data ?? [],
         pointsPerPosition: Array.isArray((leagueRow?.points_system as any)?.points_per_position)
           ? (leagueRow!.points_system as any).points_per_position.map((n: any) => Number(n) || 0)
@@ -1284,11 +1290,13 @@ function TeamStandings({
       teams: teamInfos,
       pointsPerPosition: teamData?.pointsPerPosition ?? [],
       raceDate: (d as any).race_date ?? null,
+      raceDateForRow: row => raceDateForResult(teamData?.serverSetup ?? parseServerSetup(null), d, row),
     });
     for (const [cls, list] of ranked.entries()) {
       const aggs = aggByClass.get(cls);
       if (!aggs) continue;
       for (const t of list) {
+        if (!results.some(r => r.car_class === cls)) continue;
         const agg = aggs.find((a) => a.teamId === t.teamId);
         if (!agg) continue;
         agg.rounds[d.id] = { points: t.points, participants: t.participants, rank: t.rank };
@@ -1304,6 +1312,7 @@ function TeamStandings({
   if (teamCanDrop) {
     for (const aggs of aggByClass.values()) {
       for (const agg of aggs) {
+        if (Object.keys(agg.rounds).length <= teamDropRounds) continue;
         const scored = Object.entries(agg.rounds)
           .filter(([, s]) => s.rank > 0)
           .sort((a, b) => a[1].points - b[1].points);
@@ -1885,7 +1894,7 @@ function MyChampionshipPosition({ leagueId, userId }: { leagueId: string; userId
     queryFn: async () => {
       const [{ data: myEntries }, { data: divisions }, { data: league }, { data: leagueEntries }] = await Promise.all([
         supabase.from("entries").select("car_class,driver_category").eq("league_id", leagueId).eq("user_id", userId).is("withdrawn_at", null),
-        supabase.from("divisions").select("id,settings,race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
+        supabase.from("divisions").select("id,settings,race_date,am_race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
         supabase.from("leagues").select("points_system,class_configs").eq("id", leagueId).maybeSingle(),
         supabase.from("entries").select("user_id,car_class,driver_category,car_number").eq("league_id", leagueId),
       ]);

@@ -1,3 +1,4 @@
+import { parseServerSetup, type ServerKey } from "@/lib/league-servers";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Copy, Timer, Pencil } from "lucide-react";
@@ -112,14 +113,19 @@ function PracticeSessionDialog({ divisionId, session, onDone }: { divisionId: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, session?.id]);
 
-  const duplicateFromDivision = async () => {
+  const { data: divisionSetup } = useQuery({ queryKey: ["practice-division-setup", divisionId], enabled: open, queryFn: async () => {
+    const { data, error } = await supabase.from("divisions").select("leagues(server_setup)").eq("id",divisionId).single();
+    if (error) throw error;
+    return parseServerSetup(data.leagues?.server_setup);
+  }});
+  const duplicateFromDivision = async (server: ServerKey) => {
     const { data: div, error: dErr } = await supabase
       .from("divisions").select("settings, race_date").eq("id", divisionId).maybeSingle();
     if (dErr) return toast.error(dErr.message);
     const { data: lobbyRows } = await supabase.rpc("get_division_lobby", { _division_id: divisionId });
-    const lobby = (Array.isArray(lobbyRows) ? lobbyRows[0] ?? null : null) as { server_name: string | null; lobby_password: string | null } | null;
-    if (lobby?.server_name) setServerName(lobby.server_name);
-    if (lobby?.lobby_password) setLobbyPassword(lobby.lobby_password);
+    const lobby = Array.isArray(lobbyRows) ? lobbyRows[0] ?? null : null;
+    setServerName((server === "server2" ? lobby?.am_server_name : lobby?.server_name) ?? "");
+    setLobbyPassword((server === "server2" ? lobby?.am_lobby_password : lobby?.lobby_password) ?? "");
     const evt = (div?.settings as any)?.event_settings ?? {};
     if (evt.race_minutes) setRaceMinutes(Number(evt.race_minutes));
     if (evt.qualifying_minutes) setQualifyingMinutes(Number(evt.qualifying_minutes));
@@ -163,9 +169,10 @@ function PracticeSessionDialog({ divisionId, session, onDone }: { divisionId: st
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>{isEdit ? "Redigér practice server" : "Ny practice server"}</DialogTitle></DialogHeader>
         <form onSubmit={submit} className="space-y-3">
-          <Button type="button" variant="secondary" size="sm" className="gap-1" onClick={duplicateFromDivision}>
-            <Copy className="h-3.5 w-3.5" /> Dupliker afdelings settings
+          <Button type="button" variant="secondary" size="sm" className="gap-1" onClick={() => duplicateFromDivision("server1")}>
+            <Copy className="h-3.5 w-3.5" /> Kopiér {divisionSetup?.server1_name ?? "server 1"}
           </Button>
+          <Button type="button" variant="secondary" size="sm" className="gap-1" onClick={() => duplicateFromDivision("server2")}><Copy className="h-3.5 w-3.5" /> Kopiér {divisionSetup?.server2_name ?? "server 2"}</Button>
           <p className="-mt-1 text-xs text-muted-foreground">Banen er automatisk den samme som afdelingen.</p>
 
           <div>

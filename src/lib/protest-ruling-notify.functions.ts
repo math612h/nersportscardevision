@@ -1,3 +1,5 @@
+import { parseServerSetup, serverName } from "./league-servers";
+import { discordParty } from "./protest-window";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -37,7 +39,7 @@ export const notifyProtestRuling = createServerFn({ method: "POST" })
 
     const { data: protest, error: pErr } = await supabaseAdmin
       .from("protests")
-      .select("id, submitted_by, verdict_outcome, verdict_reason, verdict_details, divisions(name, leagues(name, incident_channel_id))")
+      .select("id, submitted_by, server_key, verdict_outcome, verdict_reason, verdict_details, divisions(name, leagues(name, incident_channel_id, server_setup))")
       .eq("id", data.protestId)
       .maybeSingle();
     if (pErr || !protest) throw new Error(pErr?.message ?? "Protest ikke fundet");
@@ -48,7 +50,7 @@ export const notifyProtestRuling = createServerFn({ method: "POST" })
       .eq("protest_id", data.protestId);
 
     const ligaNavn = (protest as any).divisions?.leagues?.name ?? "ligaen";
-    const afdNavn = (protest as any).divisions?.name ?? "";
+    const afdNavn = ((protest as any).divisions?.name ?? "") + (protest.server_key ? " · " + serverName(parseServerSetup((protest as any).divisions?.leagues?.server_setup), protest.server_key as "server1" | "server2") : " · historisk sag");
     const leagueChannelId: string | null =
       (protest as any).divisions?.leagues?.incident_channel_id ?? null;
     const details = (protest as any).verdict_details ?? {};
@@ -118,11 +120,15 @@ export const notifyProtestRuling = createServerFn({ method: "POST" })
       );
     }
 
+    const { data: discordProfiles } = await supabaseAdmin.from("profiles_private").select("user_id,discord_user_id").in("user_id", recipientIds);
+    const discordIds = new Map((discordProfiles ?? []).map(p => [p.user_id, p.discord_user_id]));
+    const channelParties = [...allParties].map(([uid, name]) => discordParty(name, discordIds.get(uid))).join(", ");
+    const channelPenalized = penalizedIds.map(uid => discordParty(allParties.get(uid) ?? "Kører", discordIds.get(uid))).join(", ") || "Ingen";
     // 3) Post to protest channel
     const channelContent =
       `**${title}** — ${ligaNavn}${afdNavn ? " · " + afdNavn : ""}\n\n` +
-      `**Involverede:** ${involvedNames}\n` +
-      `**Modtager straf:** ${penalizedText}\n` +
+      `**Involverede:** ${channelParties}\n` +
+      `**Modtager straf:** ${channelPenalized}\n` +
       `**Afgørelse:** ${outcomeText}\n\n` +
       `**Begrundelse:**\n${reason}`;
     const targetChannelId = leagueChannelId || PROTEST_CHANNEL_ID;

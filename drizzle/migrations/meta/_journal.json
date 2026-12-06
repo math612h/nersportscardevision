@@ -260,6 +260,41 @@
       "when": 1796585742603,
       "tag": "0036_split_server_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796592545526,
+      "tag": "0037_server_protest_windows",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796592724324,
+      "tag": "0038_atomic_server_results",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796592767413,
+      "tag": "0039_server_result_confirmation",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796592997993,
+      "tag": "0040_server_result_query_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796593062201,
+      "tag": "0041_atomic_server_rulings",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { parseServerSetup, serverSchedule } from "./league-servers";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -62,7 +63,7 @@ export const generateAutoMessage = createServerFn({ method: "POST" })
 
     const { data: league, error: lErr } = await supabaseAdmin
       .from("leagues")
-      .select("id, name, signup_opens_at, class_configs, separate_division_standings, points_system, briefing_required")
+      .select("id, name, signup_opens_at, class_configs, separate_division_standings, points_system, briefing_required, server_setup")
       .eq("id", data.leagueId)
       .maybeSingle();
     if (lErr) throw new Error(lErr.message);
@@ -76,16 +77,18 @@ export const generateAutoMessage = createServerFn({ method: "POST" })
 
     const { data: divs } = await supabaseAdmin
       .from("divisions")
-      .select("id, name, track, layout, race_date, settings, image_url, server_started_at")
+      .select("id, name, track, layout, race_date, am_race_date, settings, image_url, server_started_at")
       .eq("league_id", league.id as string)
       .order("race_date", { ascending: true });
 
-    const divisions = (divs ?? []) as Array<{
+    const divisions = (divs ?? []).map(d => ({ ...d, server_setup: league.server_setup })) as Array<{
       id: string;
       name: string | null;
       track: string | null;
       layout: string | null;
       race_date: string | null;
+      am_race_date: string | null;
+      server_setup: unknown;
       settings: any;
       image_url: string | null;
       server_started_at: string | null;
@@ -267,19 +270,15 @@ export const generateAutoMessage = createServerFn({ method: "POST" })
       if (programBits.length) {
         lines.push(`• ${B}Session-længder${B}: ${programBits.join(" → ")}`);
       }
-      if (raceStart) {
-        lines.push(`• ${B}Race starter${B}: ${fmtTime(raceStart)}`);
+      for (const slot of serverSchedule(parseServerSetup(league.server_setup), { ...div, name: div.name ?? "Afdeling" })) {
+        lines.push(`• ${B}${slot.name}${B}: ${slot.date ? fmtDateTime(new Date(slot.date)) : "Dato afventer"}`);
       }
       lines.push("");
 
       // Briefing
       lines.push(`🎙️ ${B}Drivers Briefing${B}`);
-      if (briefingStart) {
-        lines.push(
-          `• Starter ${fmtTime(briefingStart)} (${briefingMinutesBefore} min før race).`,
-        );
-      } else {
-        lines.push(`• Starter ${briefingMinutesBefore} min før race-sessionen.`);
+      for (const slot of serverSchedule(parseServerSetup(league.server_setup), { ...div, name: div.name ?? "Afdeling" })) {
+        lines.push(`• ${slot.name}: ${slot.date ? fmtDateTime(new Date(Date.parse(slot.date) - briefingMinutesBefore * 60000)) : `${briefingMinutesBefore} min før race-sessionen`}`);
       }
       if (briefingRequired) {
         lines.push(`• ${B}Obligatorisk${B} — du skal deltage for at kunne køre med i racet.`);

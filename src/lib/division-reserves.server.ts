@@ -1,3 +1,4 @@
+import { parseServerSetup, serverForClass, serverName, raceDateFor } from "./league-servers";
 // Server-only core for accepting/declining a division reserve offer.
 // Shared by the in-app server function and the Discord interactions webhook.
 
@@ -65,11 +66,15 @@ export async function respondReserveOfferCore(opts: {
 
   const { data: div } = await supabaseAdmin
     .from("divisions")
-    .select("id,name,league_id,leagues(name)")
+    .select("id,name,league_id,race_date,am_race_date,leagues(name,server_setup)")
     .eq("id", offer.division_id)
     .maybeSingle();
   const ligaNavn = (div as any)?.leagues?.name ?? "ligaen";
-  const afd = (div as any)?.name ?? "afdelingen";
+  const setup = parseServerSetup((div as any)?.leagues?.server_setup);
+  const key = serverForClass(setup, offer.car_class, offer.driver_category);
+  const ownDate = div ? raceDateFor(div,key) : null;
+  if (!div || (accept && ownDate && Date.parse(ownDate) <= Date.now())) return { status: "expired" };
+  const afd = `${div.name} · ${serverName(setup,key)}`;
 
   if (accept) {
     const { data: leagueEntry } = await supabaseAdmin

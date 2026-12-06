@@ -1,3 +1,4 @@
+import { parseServerSetup, serverSchedule } from "./league-servers";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -74,7 +75,7 @@ export function buildSignupOpenMessage(args: {
   leagueName: string;
   leagueUrl: string;
   classConfigs: Array<{ car_class?: string; driver_category?: string; max_drivers?: number }> | null;
-  divisions: Array<{ name: string | null; track: string | null; layout: string | null; race_date: string | null }>;
+  divisions: Array<{ name: string | null; track: string | null; layout: string | null; race_date: string | null; am_race_date?: string | null; server_setup?: unknown }>;
 }): string {
   const classLines = uniqueCarClasses(args.classConfigs ?? []).map((cls) => {
     const cats = (args.classConfigs ?? [])
@@ -92,10 +93,10 @@ export function buildSignupOpenMessage(args: {
         (a.race_date ? new Date(a.race_date).getTime() : Infinity) -
         (b.race_date ? new Date(b.race_date).getTime() : Infinity),
     )
-    .map((d, i) => {
+    .flatMap((d, i) => {
       const round = `R${i + 1}`;
       const track = [d.track, d.layout].filter(Boolean).join(" – ") || d.name || "TBA";
-      return `• **${round}** — ${track} — 📆 ${formatDanishDate(d.race_date)}`;
+      return serverSchedule(parseServerSetup(d.server_setup), { ...d, name: round }).map(slot => `• **${slot.name}** — ${track} — 📆 ${formatDanishDate(slot.date)}`);
     });
   const parts: string[] = [];
   parts.push(`<@&${DISCORD_MEMBERS_ROLE_ID}>`);
@@ -127,7 +128,7 @@ export function buildCountdownMessage(args: {
   leagueUrl: string;
   signupOpensAt: string;
   classConfigs: Array<{ car_class?: string; driver_category?: string; max_drivers?: number }> | null;
-  divisions: Array<{ name: string | null; track: string | null; layout: string | null; race_date: string | null }>;
+  divisions: Array<{ name: string | null; track: string | null; layout: string | null; race_date: string | null; am_race_date?: string | null; server_setup?: unknown }>;
 }): string {
   const unix = Math.floor(new Date(args.signupOpensAt).getTime() / 1000);
   const classLines = uniqueCarClasses(args.classConfigs ?? []).map((cls) => {
@@ -146,10 +147,10 @@ export function buildCountdownMessage(args: {
         (a.race_date ? new Date(a.race_date).getTime() : Infinity) -
         (b.race_date ? new Date(b.race_date).getTime() : Infinity),
     )
-    .map((d, i) => {
+    .flatMap((d, i) => {
       const round = `R${i + 1}`;
       const track = [d.track, d.layout].filter(Boolean).join(" – ") || d.name || "TBA";
-      return `• **${round}** — ${track} — 📆 ${formatDanishDate(d.race_date)}`;
+      return serverSchedule(parseServerSetup(d.server_setup), { ...d, name: round }).map(slot => `• **${slot.name}** — ${track} — 📆 ${formatDanishDate(slot.date)}`);
     });
   const parts: string[] = [];
   parts.push(`<@&${DISCORD_MEMBERS_ROLE_ID}>`);
@@ -193,7 +194,7 @@ async function loadAnnouncementContext(leagueId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: league, error: lErr } = await supabaseAdmin
     .from("leagues")
-    .select("id, name, signup_opens_at, class_configs, banner_url")
+    .select("id, name, signup_opens_at, class_configs, banner_url, server_setup")
     .eq("id", leagueId)
     .maybeSingle();
   if (lErr) throw new Error(lErr.message);
@@ -204,7 +205,7 @@ async function loadAnnouncementContext(leagueId: string) {
 
   const { data: divs } = await supabaseAdmin
     .from("divisions")
-    .select("name, track, layout, race_date")
+    .select("name, track, layout, race_date, am_race_date")
     .eq("league_id", league.id as string)
     .order("race_date", { ascending: true });
 
@@ -217,14 +218,14 @@ async function loadAnnouncementContext(leagueId: string) {
         leagueName: league.name as string,
         leagueUrl,
         classConfigs: (league as any).class_configs ?? null,
-        divisions: (divs ?? []) as any,
+        divisions: (divs ?? []).map(d => ({ ...d, server_setup: league.server_setup })) as any,
       })
     : buildCountdownMessage({
         leagueName: league.name as string,
         leagueUrl,
         signupOpensAt: opensAtRaw as string,
         classConfigs: (league as any).class_configs ?? null,
-        divisions: (divs ?? []) as any,
+        divisions: (divs ?? []).map(d => ({ ...d, server_setup: league.server_setup })) as any,
       });
 
   return { league, bannerUrl, content, isOpen };

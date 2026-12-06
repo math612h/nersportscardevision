@@ -836,6 +836,8 @@ export type Database = {
           layout: string | null
           league_id: string
           name: string
+          protest_open_delay_hours: number | null
+          protest_window_hours: number | null
           race_date: string | null
           server_started_at: string | null
           settings: NonNullable<Json>
@@ -852,6 +854,8 @@ export type Database = {
           layout?: string | null
           league_id: string
           name: string
+          protest_open_delay_hours?: number | null
+          protest_window_hours?: number | null
           race_date?: string | null
           server_started_at?: string | null
           settings?: NonNullable<Json>
@@ -867,6 +871,8 @@ export type Database = {
           layout?: string | null
           league_id?: string
           name?: string
+          protest_open_delay_hours?: number | null
+          protest_window_hours?: number | null
           race_date?: string | null
           server_started_at?: string | null
           settings?: NonNullable<Json>
@@ -2677,7 +2683,9 @@ export type Database = {
           membership_required: boolean
           name: string
           points_system: NonNullable<Json>
+          protest_open_delay_hours: number
           protest_tickets_per_season: number
+          protest_window_hours: number
           published: boolean
           separate_division_standings: boolean
           server_setup: Json | null
@@ -2710,7 +2718,9 @@ export type Database = {
           membership_required?: boolean
           name: string
           points_system?: NonNullable<Json>
+          protest_open_delay_hours?: number
           protest_tickets_per_season?: number
+          protest_window_hours?: number
           published?: boolean
           separate_division_standings?: boolean
           server_setup?: Json | null
@@ -2742,7 +2752,9 @@ export type Database = {
           membership_required?: boolean
           name?: string
           points_system?: NonNullable<Json>
+          protest_open_delay_hours?: number
           protest_tickets_per_season?: number
+          protest_window_hours?: number
           published?: boolean
           separate_division_standings?: boolean
           server_setup?: Json | null
@@ -3301,14 +3313,19 @@ export type Database = {
           id: string
           involved_drivers: string | null
           lap_number: number | null
+          race_start_at: string | null
           ruled_at: string | null
           ruled_by: string | null
+          server_key: string | null
+          server_name_snapshot: string | null
           status: Database["public"]["Enums"]["protest_status"]
           submitted_by: string
           verdict_details: NonNullable<Json>
           verdict_outcome: Database["public"]["Enums"]["verdict_outcome"] | null
           verdict_reason: string | null
           video_url: string | null
+          window_closes_at: string | null
+          window_opens_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -3319,8 +3336,11 @@ export type Database = {
           id?: string
           involved_drivers?: string | null
           lap_number?: number | null
+          race_start_at?: string | null
           ruled_at?: string | null
           ruled_by?: string | null
+          server_key?: string | null
+          server_name_snapshot?: string | null
           status?: Database["public"]["Enums"]["protest_status"]
           submitted_by: string
           verdict_details?: NonNullable<Json>
@@ -3329,6 +3349,8 @@ export type Database = {
             | null
           verdict_reason?: string | null
           video_url?: string | null
+          window_closes_at?: string | null
+          window_opens_at?: string | null
         }
         Update: {
           corner?: string | null
@@ -3338,8 +3360,11 @@ export type Database = {
           id?: string
           involved_drivers?: string | null
           lap_number?: number | null
+          race_start_at?: string | null
           ruled_at?: string | null
           ruled_by?: string | null
+          server_key?: string | null
+          server_name_snapshot?: string | null
           status?: Database["public"]["Enums"]["protest_status"]
           submitted_by?: string
           verdict_details?: NonNullable<Json>
@@ -3348,6 +3373,8 @@ export type Database = {
             | null
           verdict_reason?: string | null
           video_url?: string | null
+          window_closes_at?: string | null
+          window_opens_at?: string | null
         }
         Relationships: [
           {
@@ -4359,6 +4386,10 @@ export type Database = {
         Args: { _car_class: string; _league_id: string; _user_id: string }
         Returns: Json
       }
+      confirm_server_results: {
+        Args: { _confirmed: boolean; _division: string; _server: string }
+        Returns: undefined
+      }
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
@@ -4461,6 +4492,10 @@ export type Database = {
         }[]
       }
       league_is_active: { Args: { _league_id: string }; Returns: boolean }
+      league_server_key: {
+        Args: { _category: string; _class: string; _setup: Json }
+        Returns: string
+      }
       lmu_game_version_sort_key: {
         Args: { _version: string }
         Returns: number[]
@@ -4530,6 +4565,26 @@ export type Database = {
           votes: number
         }[]
       }
+      persist_server_results: {
+        Args: {
+          _division: string
+          _quali: Json
+          _race: Json
+          _round?: number
+          _server: string
+        }
+        Returns: Json
+      }
+      protest_context: { Args: { _division: string }; Returns: Json }
+      protest_participants: {
+        Args: { _division: string; _server: string }
+        Returns: {
+          car_class: string
+          driver_category: string
+          driver_name: string
+          user_id: string
+        }[]
+      }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {
@@ -4578,6 +4633,40 @@ export type Database = {
       refresh_user_rating_percentiles: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      result_server_key: { Args: { _row: Json; _setup: Json }; Returns: string }
+      rule_server_protest: {
+        Args: {
+          _outcome: string
+          _points?: number
+          _protest: string
+          _reason: string
+          _seconds?: number
+          _targets: string[]
+        }
+        Returns: undefined
+      }
+      save_server_results: {
+        Args: {
+          _division: string
+          _quali: Json
+          _race: Json
+          _round?: number
+          _server: string
+        }
+        Returns: Json
+      }
+      submit_server_protest: {
+        Args: {
+          _corner?: string
+          _description: string
+          _division: string
+          _involved: string[]
+          _lap?: number
+          _server: string
+          _video?: string
+        }
+        Returns: string
       }
       upload_leaderboard_time_with_device_token: {
         Args: {

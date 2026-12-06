@@ -1,3 +1,4 @@
+import { ProtestTimingFields } from '@/components/ProtestTimingFields';
 import { useMemo, useRef, useState } from "react";
 import { parseServerSetup, classKey, type ServerSetup } from "@/lib/league-servers";
 import { classDisplayName } from "@/lib/class-display";
@@ -638,6 +639,8 @@ export function LeagueFormWizard({
   const [separateDivisionStandings, setSeparateDivisionStandings] = useState<boolean>(
     !!initial.separate_division_standings,
   );
+  const [protestDelay, setProtestDelay] = useState(String(initial.protest_open_delay_hours ?? 1));
+  const [protestDuration, setProtestDuration] = useState(String(initial.protest_window_hours ?? 24));
   const [protestTickets, setProtestTickets] = useState<number>(
     typeof initial.protest_tickets_per_season === "number"
       ? initial.protest_tickets_per_season
@@ -684,6 +687,7 @@ export function LeagueFormWizard({
 
   // ---- submit ----
   const handleSubmit = async (publish: boolean) => {
+    if (!Number.isFinite(Number(protestDelay)) || Number(protestDelay) < 0 || Number(protestDelay) > 168 || !Number.isFinite(Number(protestDuration)) || Number(protestDuration) <= 0 || Number(protestDuration) > 720) return toast.error("Kontrollér protestvinduets timer.");
     const err = validateConfigs(cfgs);
     if (err) {
       setStep(2);
@@ -724,6 +728,8 @@ export function LeagueFormWizard({
       teams_allowed: teamsAllowed,
       briefing_required: briefingRequired,
       separate_division_standings: separateDivisionStandings,
+      protest_open_delay_hours: Number(protestDelay),
+      protest_window_hours: Number(protestDuration),
       protest_tickets_per_season: Math.max(0, Math.floor(protestTickets || 0)),
       banner_url: newBanner,
       card_image_url: newCard,
@@ -1097,6 +1103,7 @@ export function LeagueFormWizard({
                   Antal protester en deltager har til rådighed i hele sæsonen.
                 </p>
               </div>
+              <ProtestTimingFields delay={protestDelay} duration={protestDuration} onDelay={setProtestDelay} onDuration={setProtestDuration} />
               <PointsSystemEditor value={pointsSystem} onChange={setPointsSystem} />
               {mode === "edit" && (
                 <AnnouncementBlock leagueId={initial.id} />

@@ -28,6 +28,7 @@ export type JoinerDivisionRow = {
 export type JoinerDivision = {
   id: string;
   raceTs: number | null;
+  raceTsByUserClass?: Map<string, number | null>;
   results: JoinerDivisionRow[];
 };
 
@@ -38,12 +39,13 @@ export function joinerEligibleFrom(entry: JoinerEntry, divisions: JoinerDivision
     return Number.isFinite(ts) ? ts : null;
   }
   const div = divisions.find((d) => d.id === entry.division_id);
-  if (!div || div.raceTs == null || !Number.isFinite(div.raceTs)) return null;
+  const raceTs = div?.raceTsByUserClass?.get(`${entry.user_id}|${entry.car_class}`) ?? div?.raceTs;
+  if (!div || raceTs == null || !Number.isFinite(raceTs)) return null;
   const drove = div.results.some((r) =>
     !r.joiner && r.user_id === entry.user_id && r.car_class === entry.car_class &&
     !r.dns && r.status !== "dns",
   );
-  return drove ? div.raceTs : null;
+  return drove ? raceTs : null;
 }
 
 /** Earliest eligibility timestamp per `user_id|car_class`. */

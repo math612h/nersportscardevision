@@ -1,3 +1,4 @@
+import { parseServerSetup, serverName, type ServerKey } from "@/lib/league-servers";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -8,13 +9,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-type ProtestSearch = { liga?: string; afdeling?: string };
+type ProtestSearch = { liga?: string; afdeling?: string; server?: string };
 
 export const Route = createFileRoute("/_authenticated/_admin/admin/protests/")({
   validateSearch: (search: Record<string, unknown>): ProtestSearch => ({
+    server: typeof search["server"] === "string" ? search["server"] : undefined,
     liga: typeof search.liga === "string" && search.liga ? search.liga : undefined,
     afdeling: typeof search.afdeling === "string" && search.afdeling ? search.afdeling : undefined,
   }),
+  head: () => ({ meta: [{ title: "Stewards · Protester | LMU Danmark" }, { name: "description", content: "Serveropdelte protestsager og afgørelser." }, { property: "og:title", content: "Stewards | LMU Danmark" }, { property: "og:description", content: "Serveropdelte protestsager og afgørelser." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: AdminProtests,
 });
 
@@ -23,14 +26,14 @@ const ALL = "__alle__";
 function AdminProtests() {
   const { isAdmin } = useAuth();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { liga, afdeling } = Route.useSearch();
+  const { liga, afdeling, server } = Route.useSearch();
 
   const { data } = useQuery({
     queryKey: ["protests-admin"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("protests")
-        .select("*, divisions(id, name, leagues(id, name)), protest_involved(id,response)")
+        .select("*, divisions(id, name, leagues(id, name, server_setup)), protest_involved(id,response)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -66,14 +69,22 @@ function AdminProtests() {
     ? [...divisions.entries()].filter(([, d]) => d.leagueId === liga)
     : [...divisions.entries()];
 
+  const servers = new Map<string, string>();
+  for (const p of data ?? []) {
+    const l = (p as any).divisions?.leagues;
+    if (!l || (liga && l.id !== liga)) continue;
+    const key = (p as any).server_key;
+    servers.set(`${l.id}|${key ?? 'legacy'}`, key ? serverName(parseServerSetup(l.server_setup), key as ServerKey) : 'Historisk · server ikke registreret');
+  }
   const filtered = (data ?? []).filter((p: any) => {
     if (liga && p.divisions?.leagues?.id !== liga) return false;
     if (afdeling && p.divisions?.id !== afdeling) return false;
+    if (server && `${p.divisions?.leagues?.id}|${p.server_key ?? "legacy"}` !== server) return false;
     return true;
   });
 
   const setLiga = (v: string) =>
-    navigate({ search: { liga: v === ALL ? undefined : v, afdeling: undefined }, replace: true });
+    navigate({ search: { liga: v === ALL ? undefined : v, afdeling: undefined, server: undefined }, replace: true });
   const setAfdeling = (v: string) =>
     navigate({ search: (prev: ProtestSearch) => ({ ...prev, afdeling: v === ALL ? undefined : v }), replace: true });
 
@@ -105,6 +116,10 @@ function AdminProtests() {
             ))}
           </SelectContent>
         </Select>
+        <Select value={server ?? ALL} onValueChange={v => navigate({ search: prev => ({ ...prev, server: v === ALL ? undefined : v }), replace: true })}>
+          <SelectTrigger className="w-[220px]"><SelectValue placeholder="Alle servere" /></SelectTrigger>
+          <SelectContent><SelectItem value={ALL}>Alle servere</SelectItem>{[...servers].map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectContent>
+        </Select>
       </div>
 
       {filtered.length === 0 && <p className="text-muted-foreground">Ingen protester.</p>}
@@ -119,9 +134,10 @@ function AdminProtests() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <CardTitle className="text-base">{p.divisions?.leagues?.name} · {p.divisions?.name}</CardTitle>
-                      <CardDescription>{format(new Date(p.created_at), "dd MMM yyyy HH:mm")}</CardDescription>
+                      <CardDescription>{format(new Date(p.created_at), "dd MMM yyyy HH:mm")}{p.window_closes_at ? ` · Indsendelsesfrist ${format(new Date(p.window_closes_at), "dd MMM HH:mm")}` : ""}</CardDescription>
                     </div>
                     <div className="flex flex-wrap gap-1">
+                      <Badge variant="outline">{p.server_key ? serverName(parseServerSetup(p.divisions?.leagues?.server_setup), p.server_key) : "Historisk · server ikke registreret"}</Badge>
                       {p.lap_number != null && <Badge variant="outline">Omg. {p.lap_number}</Badge>}
                       {p.corner && <Badge variant="outline">{p.corner}</Badge>}
                       {p.status === "ruled"

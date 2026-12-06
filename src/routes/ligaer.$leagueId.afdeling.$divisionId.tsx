@@ -1,5 +1,6 @@
+import { notifyProtestInvolved } from "@/lib/protest-notify.functions";
 import { createFileRoute, Link, useParams, useNavigate } from "@tanstack/react-router";
-import { parseServerSetup, serverForClass, serverName, raceDateFor, hasSplitDates, type ServerKey } from "@/lib/league-servers";
+import { parseServerSetup, raceDateForResult, serverForClass, serverName, raceDateFor, hasSplitDates, type ServerKey } from "@/lib/league-servers";
 import { classDisplayName, classDisplayNameFor } from "@/lib/class-display";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -39,14 +40,16 @@ export const Route = createFileRoute("/ligaer/$leagueId/afdeling/$divisionId")({
   component: DivisionDetail,
   loader: async ({ params }) => {
     const [{ data: divData }, { data: leagueData }] = await Promise.all([
-      supabase.from("divisions").select("name, track, layout, race_date").eq("id", params.divisionId).maybeSingle(),
-      supabase.from("leagues").select("name").eq("id", params.leagueId).maybeSingle(),
+      supabase.from("divisions").select("name, track, layout, race_date, am_race_date").eq("id", params.divisionId).maybeSingle(),
+      supabase.from("leagues").select("name,server_setup").eq("id", params.leagueId).maybeSingle(),
     ]);
     return {
       divName: (divData?.name as string | undefined) ?? null,
       track: (divData?.track as string | undefined) ?? null,
       layout: (divData?.layout as string | undefined) ?? null,
       raceDate: (divData?.race_date as string | undefined) ?? null,
+      serverSetup: parseServerSetup(leagueData?.server_setup),
+      amRaceDate: divData?.am_race_date ?? null,
       leagueName: (leagueData?.name as string | undefined) ?? null,
     };
   },
@@ -87,6 +90,7 @@ export const Route = createFileRoute("/ligaer/$leagueId/afdeling/$divisionId")({
         }),
       });
     }
+    if (loaderData?.amRaceDate && loaderData.amRaceDate !== loaderData.raceDate) scripts.push({ type: "application/ld+json", children: JSON.stringify({ "@context": "https://schema.org", "@type": "SportsEvent", name: `${div} – ${league} · ${loaderData.serverSetup.server2_name}`, startDate: loaderData.amRaceDate, url, eventStatus: "https://schema.org/EventScheduled" }) });
     return {
       meta: [
         { title },
@@ -328,7 +332,7 @@ function DivisionDetail() {
   const absenceByUser = new Map((absences ?? []).map((a) => [a.user_id, a]));
   const reasonByUser = new Map((absenceReasons ?? []).map((a) => [a.user_id, a.reason]));
   const myAbsence = user ? absenceByUser.get(user.id) : undefined;
-  const mySignup = (signups ?? []).find((e) => e.user_id === user?.id);
+  const mySignup = (reserveEntries ?? []).find((e) => e.user_id === user?.id) ?? (signups ?? []).find((e) => e.user_id === user?.id && !e.waitlist);
   const serverSetup = parseServerSetup((league as any)?.server_setup);
   const myServer: ServerKey | null = mySignup ? serverForClass(serverSetup, mySignup.car_class, mySignup.driver_category) : null;
   const myRaceDate = raceDateFor((div ?? {}) as any, myServer ?? "server1");
@@ -556,7 +560,7 @@ function DivisionDetail() {
         {user && myAbsence && (
           <UndoAbsenceControl divisionId={divisionId} />
         )}
-        {user && <ProtestDialog leagueId={leagueId} divisionId={divisionId} entries={signups ?? []} currentUserId={user.id} ticketsPerSeason={(league as any)?.protest_tickets_per_season ?? 3} />}
+        {user && <ProtestDialog leagueId={leagueId} divisionId={divisionId} currentUserId={user.id} ticketsPerSeason={(league as any)?.protest_tickets_per_season ?? 3} />}
       </div>
 
       <PracticeSessionsList divisionId={divisionId} />
@@ -589,10 +593,12 @@ function DivisionDetail() {
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm flex items-center gap-2">
                         <span>{cfg ? classDisplayName(cfg) : cls}</span>
+                        <Badge variant="secondary" className="text-[10px]">{serverName(serverSetup, serverForClass(serverSetup, cls, cat))}</Badge>
                         {!cfg?.display_name?.trim() && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="pt-0">
+                      <p className="mb-2 text-xs text-muted-foreground">{raceDateFor(div ?? {}, serverForClass(serverSetup, cls, cat)) ? format(new Date(raceDateFor(div ?? {}, serverForClass(serverSetup, cls, cat))!), "dd MMM yyyy HH:mm") : "Dato afventer"}</p>
                       <ul className="divide-y divide-border">
                         {sorted.map((e) => {
                           const ab = absenceByUser.get(e.user_id);
@@ -805,9 +811,23 @@ function UndoAbsenceControl({ divisionId }: { divisionId: string }) {
   );
 }
 
-type EntryLite = { id: string; user_id: string; driver_name: string };
+type EntryLite = { user_id: string; driver_name: string; car_class: string; driver_category: string };
+type ProtestServer = { server_key: ServerKey; server_name: string; opens_at: string | null; closes_at: string | null; participants: EntryLite[] };
 
-function ProtestDialog({ leagueId, divisionId, entries, currentUserId, ticketsPerSeason }: { leagueId: string; divisionId: string; entries: EntryLite[]; currentUserId: string; ticketsPerSeason: number }) {
+function ProtestDialog({ leagueId, divisionId, currentUserId, ticketsPerSeason }: { leagueId: string; divisionId: string; currentUserId: string; ticketsPerSeason: number }) {
+  const notify = useServerFn(notifyProtestInvolved);
+  const qc = useQueryClient();
+  const [chosenServer, setChosenServer] = useState<ServerKey | null>(null);
+  const { data: contexts = [], error: contextError } = useQuery({
+    queryKey: ["protest-context", divisionId, currentUserId], refetchInterval: 15000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("protest_context", { _division: divisionId });
+      if (error) throw error;
+      return data as unknown as ProtestServer[];
+    },
+  });
+  const context = contexts.find(c => c.server_key === chosenServer) ?? contexts[0];
+  const windowOpen = !!context?.opens_at && !!context.closes_at && Date.now() >= Date.parse(context.opens_at) && Date.now() < Date.parse(context.closes_at);
   const [open, setOpen] = useState(false);
   const [lap, setLap] = useState("");
   const [corner, setCorner] = useState("");
@@ -843,7 +863,7 @@ function ProtestDialog({ leagueId, divisionId, entries, currentUserId, ticketsPe
   const outOfTickets = ticketsRemaining <= 0;
 
 
-  const eligible = entries.filter((e) => e.user_id !== currentUserId);
+  const eligible = context?.participants ?? [];
 
   const updateDriver = (idx: number, val: string) => {
     setInvolved((arr) => arr.map((v, i) => (i === idx ? val : v)));
@@ -864,6 +884,7 @@ function ProtestDialog({ leagueId, divisionId, entries, currentUserId, ticketsPe
   };
 
   const doSubmit = async () => {
+    if (!windowOpen || !context) { toast.error("Protestvinduet er ikke åbent for din server."); return; }
     if (outOfTickets) { toast.error("Du har ingen protest-billetter tilbage i denne liga"); return; }
     if (video && !/^https?:\/\//i.test(video)) { toast.error("Video link skal være en gyldig URL"); return; }
 
@@ -872,47 +893,28 @@ function ProtestDialog({ leagueId, divisionId, entries, currentUserId, ticketsPe
     const userIds = Array.from(new Set(involved.filter(Boolean)));
     if (userIds.length === 0) { toast.error("Vælg mindst én indklaget kører"); return; }
 
-    const selectedEntries = eligible.filter((e) => userIds.includes(e.user_id));
-    const names = selectedEntries.map((e) => e.driver_name);
-
-    const { data: created, error } = await supabase
-      .from("protests")
-      .insert({
-        division_id: divisionId,
-        submitted_by: currentUserId,
-        lap_number: lap ? Number(lap) : null,
-        corner: corner.trim() || null,
-        involved_drivers: names.join(", "),
-        description: desc.trim(),
-        video_url: video.trim() || null,
-      })
-      .select("id")
-      .single();
-
-    if (error || !created) { toast.error(error?.message ?? "Kunne ikke oprette protest"); return; }
-
-    const rows = selectedEntries.map((en) => ({
-      protest_id: created.id, user_id: en.user_id, driver_name: en.driver_name,
-    }));
-    const { error: invErr } = await supabase.from("protest_involved").insert(rows);
-    if (invErr) { toast.error(`Protest oprettet, men kørere kunne ikke kobles: ${invErr.message}`); return; }
-
-    try {
-      const { notifyProtestInvolved } = await import("@/lib/protest-notify.functions");
-      await notifyProtestInvolved({ data: { protestId: created.id } });
-    } catch (e) {
-      console.error("notifyProtestInvolved failed", e);
-    }
+    const { data: protestId, error } = await supabase.rpc("submit_server_protest", {
+      _division: divisionId, _server: context.server_key, _involved: userIds,
+      _description: desc.trim(), _lap: lap ? Number(lap) : undefined,
+      _corner: corner.trim() || undefined, _video: video.trim() || undefined,
+    });
+    if (error || !protestId) { toast.error(error?.message ?? "Kunne ikke oprette protest"); return; }
+    qc.invalidateQueries({ queryKey: ["protest-context", divisionId, currentUserId] });
+    try { await notify({ data: { protestId } }); }
+    catch { toast.warning("Protesten er gemt, men beskeden kunne ikke sendes."); }
 
     toast.success("Protest indsendt – indklagede har fået besked");
     setOpen(false); reset();
   };
 
   return (
+    <div className="space-y-2">
+      {contexts.length > 1 && <Select value={context?.server_key} onValueChange={v => { setChosenServer(v as ServerKey); setInvolved([""]); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{contexts.map(c => <SelectItem key={c.server_key} value={c.server_key}>{c.server_name}</SelectItem>)}</SelectContent></Select>}
+      <p className="text-xs text-muted-foreground">{contextError ? "Kunne ikke hente protestfristen. Prøv igen." : !context ? "Protester kræver deltagelse i denne afdeling." : `${context.server_name} · ${windowOpen ? "Frist" : context.opens_at && Date.now() < Date.parse(context.opens_at) ? "Åbner" : "Lukket"}: ${format(new Date((windowOpen ? context.closes_at : context.opens_at) ?? 0), "dd MMM yyyy HH:mm")}`}</p>
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild><Button variant="outline" className="gap-1"><MessageSquareWarning className="h-4 w-4" /> Indsend protest</Button></DialogTrigger>
+      <DialogTrigger asChild><Button disabled={!windowOpen || outOfTickets} variant="outline" className="gap-1"><MessageSquareWarning className="h-4 w-4" /> Indsend protest</Button></DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Indsend protest</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Indsend protest · {context?.server_name}</DialogTitle></DialogHeader>
         <div className={`rounded-md border p-3 text-xs ${outOfTickets ? "border-destructive/50 bg-destructive/10 text-destructive" : "border-border bg-muted/40 text-muted-foreground"}`}>
           <p className="font-medium text-foreground">Du har {ticketsRemaining} af {ticketsPerSeason} protest-billetter tilbage i denne liga.</p>
           <p className="mt-1">Får du <span className="font-medium text-foreground">medhold</span>, koster det <span className="font-medium text-foreground">ingen billet</span>. Får du <span className="font-medium text-foreground">ikke medhold</span>, koster det <span className="font-medium text-foreground">1 billet</span>.</p>
@@ -927,7 +929,7 @@ function ProtestDialog({ leagueId, divisionId, entries, currentUserId, ticketsPe
           <div className="space-y-2">
             <Label>Involverede kørere</Label>
             {eligible.length === 0 && (
-              <p className="text-xs text-muted-foreground">Ingen andre tilmeldte kørere i ligaen.</p>
+              <p className="text-xs text-muted-foreground">Ingen andre deltagere på din server.</p>
             )}
             {involved.map((v, i) => {
               const otherSelected = involved.filter((_, idx) => idx !== i);
@@ -962,6 +964,7 @@ function ProtestDialog({ leagueId, divisionId, entries, currentUserId, ticketsPe
         </form>
       </DialogContent>
     </Dialog>
+    </div>
   );
 }
 

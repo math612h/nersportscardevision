@@ -755,7 +755,7 @@ function NextEventCard() {
         .order("race_date", { ascending: true })
         .limit(20);
       if (error) throw error;
-      const rows = (data ?? []).filter((d: any) => !d.settings?.completed && !d.settings?.hidden_from_home);
+      const rows = (data ?? []).filter((d: any) => !d.settings?.hidden_from_home);
       const leagueIds = Array.from(new Set(rows.map((d: any) => d.league_id)));
       const myEntries = new Map<string, { car_class: string | null; driver_category: string | null }>();
       if (nextUser && leagueIds.length) {

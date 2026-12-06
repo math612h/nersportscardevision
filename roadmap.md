@@ -1,4 +1,12 @@
-# Roadmap – Bogføringsmodul
+# Roadmap
+## Samlet serveropdeling og protester
+- [ ] Justerbare protestvinduer pr. afdeling og server, atomisk indsendelse og adgangskontrol
+- [ ] Servernavne/filtre i stewards-panelet og Discord-tags
+- [ ] Sikre resultater og kendelser ved separate uploads
+- [ ] Serverkorrekte DNS/tiltrædelsespoint/team-point, reserver og deltagerlister
+- [ ] Kalender/beskeder/briefing og fælles datoer
+- [ ] Regressionstests, databasekontrol og previewkontrol
+
 ## Egne servernavne
 - [x] Erstat hardcodede Pro/Am-mærker med ligaens gemte servernavne på liga-, afdelings-, forside- og resultatvisning
 - [x] Kør tests og typekontrol

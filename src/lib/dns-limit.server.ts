@@ -1,3 +1,4 @@
+import { parseServerSetup, raceDateForResult, serverForResult } from "./league-servers";
 // Automatisk udmelding af kørere, der har nået ligaens DNS-grænse.
 // Udmelding er "blød" (withdrawn_at), så resultater og holdpoint bevares.
 import { seatCap, isSplitClass } from "@/lib/class-capacity";
@@ -33,7 +34,7 @@ export type DnsLimitResult = {
 export async function enforceDnsLimit(admin: any, leagueId: string): Promise<DnsLimitResult> {
   const result: DnsLimitResult = { removed: [], promoted: [] };
   const { data: league } = await admin
-    .from("leagues").select("id,name,class_configs").eq("id", leagueId).maybeSingle();
+    .from("leagues").select("id,name,class_configs,server_setup").eq("id", leagueId).maybeSingle();
   if (!league) return result;
   const configs: any[] = Array.isArray(league.class_configs) ? league.class_configs : [];
   const limitFor = (cls: string, cat: string) => {
@@ -45,14 +46,10 @@ export async function enforceDnsLimit(admin: any, leagueId: string): Promise<Dns
   if (!configs.some((c) => Number(c?.dns_limit ?? 0) > 0)) return result;
 
   const { data: divisions } = await admin
-    .from("divisions").select("id,race_date,created_at,settings").eq("league_id", leagueId);
+    .from("divisions").select("id,race_date,am_race_date,created_at,settings").eq("league_id", leagueId);
   // Kun bekræftede resultater tæller — en frisk upload må aldrig
   // udløse en udmeldelse, før en admin har kontrolleret filen.
-  const dnsDivisions: DnsDivision[] = (divisions ?? []).map((d: any) => ({
-    confirmed: (d.settings as any)?.results_confirmed === true,
-    raceTs: divisionTimestamp(d),
-    results: Array.isArray(d.settings?.results) ? d.settings.results : [],
-  }));
+
 
   const { data: entries } = await admin
     .from("entries")
@@ -67,6 +64,15 @@ export async function enforceDnsLimit(admin: any, leagueId: string): Promise<Dns
     const limit = limitFor(e.car_class, e.driver_category);
     if (!limit) continue;
     // Kun DNS efter denne tilmelding tæller, så genindmeldte starter forfra.
+    const setup = parseServerSetup(league.server_setup);
+    const dnsDivisions: DnsDivision[] = (divisions ?? []).map((d: any) => {
+      const results: any[] = Array.isArray(d.settings?.results) ? d.settings.results : [];
+      const own = results.find(r => r.user_id === e.user_id && r.car_class === e.car_class) ?? e;
+      const server = serverForResult(setup, own);
+      const confirmations = d.settings?.server_results_confirmed;
+      return { confirmed: server && confirmations ? confirmations[server] === true : d.settings?.results_confirmed === true,
+        raceTs: divisionTimestamp({ ...d, race_date: raceDateForResult(setup, d, own) }), results };
+    });
     const n = countDnsSinceSignup(e.user_id, e.car_class, e.created_at, dnsDivisions);
     if (n < limit) continue;
 

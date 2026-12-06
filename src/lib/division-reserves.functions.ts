@@ -1,3 +1,4 @@
+import { parseServerSetup, serverForClass, serverName, raceDateFor } from "./league-servers";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -55,21 +56,24 @@ async function offerNextReserveImpl(
 
   const { data: div } = await admin
     .from("divisions")
-    .select("id,name,league_id,race_date,leagues(name)")
+    .select("id,name,league_id,race_date,am_race_date,leagues(name,server_setup)")
     .eq("id", divisionId)
     .maybeSingle();
   if (!div) return { ok: false, reason: "division_not_found" };
 
+  const setup = parseServerSetup((div as any).leagues?.server_setup);
+  const key = serverForClass(setup, carClass, driverCategory);
+  const raceDate = raceDateFor(div, key);
   // Don't offer if race already in past
-  if (div.race_date && new Date(div.race_date) < new Date()) {
+  if (raceDate && new Date(raceDate) < new Date()) {
     return { ok: false, reason: "race_in_past" };
   }
 
   // Determine response window based on time until race
   let hoursToRespond = 24;
   let timeLabel = "24 timer";
-  if (div.race_date) {
-    const raceTime = new Date(div.race_date).getTime();
+  if (raceDate) {
+    const raceTime = new Date(raceDate).getTime();
     const now = Date.now();
     const hoursUntilRace = (raceTime - now) / (1000 * 60 * 60);
     if (hoursUntilRace < 5) {
@@ -126,7 +130,7 @@ async function offerNextReserveImpl(
   );
   if (!nextUp) return { ok: false, reason: "no_eligible_candidate" };
 
-  const expires = new Date(Date.now() + hoursToRespond * 60 * 60 * 1000).toISOString();
+  const expires = new Date(Math.min(Date.now() + hoursToRespond * 60 * 60 * 1000, raceDate ? Date.parse(raceDate) : Infinity)).toISOString();
   const { data: offer, error: offerErr } = await admin
     .from("division_reserve_offers")
     .insert({
@@ -146,7 +150,7 @@ async function offerNextReserveImpl(
   }
 
   const ligaNavn = (div as any).leagues?.name ?? "ligaen";
-  const afd = div.name;
+  const afd = `${div.name} · ${serverName(setup, key)}`;
   const { reserveOfferButtonsRow } = await import("./division-reserves.server");
   await notifyAndDM(
     admin,
@@ -184,7 +188,7 @@ export const triggerReserveOfferForAbsence = createServerFn({ method: "POST" })
     // Find user's league entry for the league this division belongs to
     const { data: div } = await supabaseAdmin
       .from("divisions")
-      .select("id,name,league_id,leagues(name)")
+      .select("id,name,league_id,leagues(name,server_setup)")
       .eq("id", data.divisionId)
       .maybeSingle();
     if (!div) return { ok: false, reason: "no_division" };
@@ -201,7 +205,9 @@ export const triggerReserveOfferForAbsence = createServerFn({ method: "POST" })
 
     // Confirm to the absentee that the abstention is registered
     const ligaNavn = (div as any)?.leagues?.name ?? "ligaen";
-    const afd = div.name;
+    const setup = parseServerSetup((div as any).leagues?.server_setup);
+    const key = serverForClass(setup, entry.car_class, entry.driver_category);
+    const afd = `${div.name} · ${serverName(setup, key)}`;
     await notifyAndDM(
       supabaseAdmin,
       userId,
@@ -235,7 +241,7 @@ export const cancelReserveOffersForAbsence = createServerFn({ method: "POST" })
 
     const { data: div } = await supabaseAdmin
       .from("divisions")
-      .select("id,name,league_id,leagues(name)")
+      .select("id,name,league_id,leagues(name,server_setup)")
       .eq("id", data.divisionId)
       .maybeSingle();
     const ligaNavn = (div as any)?.leagues?.name ?? "ligaen";
@@ -291,7 +297,7 @@ export const undoDivisionAbsence = createServerFn({ method: "POST" })
     // Load division + league for waitlist lookup and notifications
     const { data: div } = await supabaseAdmin
       .from("divisions")
-      .select("id,name,league_id,leagues(name)")
+      .select("id,name,league_id,leagues(name,server_setup)")
       .eq("id", data.divisionId)
       .maybeSingle();
     if (!div) throw new Error("Afdeling ikke fundet");

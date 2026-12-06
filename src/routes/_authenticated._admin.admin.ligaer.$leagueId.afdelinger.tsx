@@ -1,3 +1,4 @@
+import { ProtestTimingFields } from '@/components/ProtestTimingFields';
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useRef } from "react";
@@ -122,6 +123,8 @@ function AdminDivisions() {
 }
 
 function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup: ServerSetup; leagueId: string; carClass: string | null; category: string | null; onDone: () => void }) {
+  const [protestDelay, setProtestDelay] = useState("");
+  const [protestDuration, setProtestDuration] = useState("");
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [trackLayout, setTrackLayout] = useState(`0::${LMU_TRACKS[0].layouts[0]}`);
@@ -150,6 +153,8 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
       car_class: carClass, driver_category: category,
       track: track.name, layout,
       race_date: raceDate ? new Date(raceDate).toISOString() : null,
+      protest_open_delay_hours: protestDelay === "" ? null : Number(protestDelay),
+      protest_window_hours: protestDuration === "" ? null : Number(protestDuration),
       am_race_date: amRaceDate ? new Date(amRaceDate).toISOString() : null,
       settings: {
         weather,
@@ -209,6 +214,7 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
             <Input type="number" min={-20} max={50} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
             <p className="mt-1 text-xs text-muted-foreground">Lufttemperatur for løbet.</p>
           </div>
+          <ProtestTimingFields inherited delay={protestDelay} duration={protestDuration} onDelay={setProtestDelay} onDuration={setProtestDuration} />
           <div className="rounded-md border border-border p-3 space-y-3">
             <p className="text-sm font-semibold">{setup.server1_name}</p>
             <div><Label>Løbsdato & tid · {setup.server1_name}</Label><Input type="datetime-local" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} /></div>
@@ -292,6 +298,8 @@ function toLocalInput(iso: string | null): string {
 }
 
 function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; division: any; onDone: () => void }) {
+  const [protestDelay, setProtestDelay] = useState(String(division.protest_open_delay_hours ?? ""));
+  const [protestDuration, setProtestDuration] = useState(String(division.protest_window_hours ?? ""));
   const [open, setOpen] = useState(false);
   const [temperature, setTemperature] = useState<number>(Number(division.settings?.temperature ?? 22));
   const [completed, setCompleted] = useState<boolean>(!!division.settings?.completed);
@@ -353,7 +361,7 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
     // Ensure stale lobby fields aren't kept in settings
     delete (newSettings as any).lobby_code;
     delete (newSettings as any).lobby_password;
-    const updatePayload: any = { settings: newSettings, track: editTrack.name, layout: editLayout };
+    const updatePayload: any = { settings: newSettings, track: editTrack.name, layout: editLayout, protest_open_delay_hours: protestDelay === "" ? null : Number(protestDelay), protest_window_hours: protestDuration === "" ? null : Number(protestDuration) };
     if (raceDate) updatePayload.race_date = new Date(raceDate).toISOString();
     else updatePayload.race_date = null;
     updatePayload.am_race_date = amRaceDate ? new Date(amRaceDate).toISOString() : null;
@@ -402,6 +410,7 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
             <Label>Temperatur (°C)</Label>
             <Input type="number" min={-20} max={50} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
           </div>
+          <ProtestTimingFields inherited delay={protestDelay} duration={protestDuration} onDelay={setProtestDelay} onDuration={setProtestDuration} />
           <div className="rounded-md border border-border p-3 space-y-3">
             <p className="text-sm font-semibold">{setup.server1_name}</p>
             <div><Label>Løbsdato & tid · {setup.server1_name}</Label><Input type="datetime-local" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} /></div>

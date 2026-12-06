@@ -97,6 +97,7 @@ export function aggregateStandings(
   // med som mulige drop-runder. Kun når der er kørt flere afdelinger end antallet.
   if (dropRounds > 0 && completed.length > dropRounds) {
     for (const agg of map.values()) {
+      if (Object.keys(agg.rounds).length <= dropRounds) continue;
       const nets = Object.entries(agg.rounds)
         .map(([divId, c]) => ({ divId, net: c.points }))
         .sort((a, b) => a.net - b.net);

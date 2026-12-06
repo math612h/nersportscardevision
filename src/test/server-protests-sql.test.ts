@@ -1,0 +1,104 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+let db: PGlite;
+const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002', C='00000000-0000-4000-8000-000000000003';
+const L='00000000-0000-4000-8000-000000000010', D='00000000-0000-4000-8000-000000000020';
+async function scalar(sql: string, params: unknown[] = []) { const q=await db.query<Record<string,unknown>>(sql,params); return Object.values(q.rows[0] ?? {})[0]; }
+async function caller(uid:string, role='authenticated') { await db.query("SELECT set_config('test.uid',$1,false),set_config('test.role',$2,false)",[uid,role]); }
+const result=(uid:string,cat:string,points=25) => ({ user_id:uid,driver_name:uid===A?'Kører A':'Kører B',car_class:'LMGT3',driver_category:cat,class_position:1,points,laps:10,finish_time_ms:100000,source_position:1,source_server:cat==='Am'?'am':'pro',penalty_seconds:0,penalty_points:0,status:'classified',dns:false });
+beforeAll(async()=>{
+ db=new PGlite();
+ await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+ CREATE SCHEMA auth; CREATE SCHEMA private;
+ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;
+ CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql AS $$ SELECT current_setting('test.role',true) $$;
+ CREATE TYPE public.verdict_outcome AS ENUM ('no_penalty','warning','time_penalty','point_penalty','disqualified');
+ CREATE TABLE public.profiles(id uuid PRIMARY KEY);
+ CREATE TABLE public.user_roles(user_id uuid,role text);
+ CREATE FUNCTION private.has_role(uid uuid,r text) RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=uid AND role=r) $$;
+ CREATE TABLE public.leagues(id uuid PRIMARY KEY,server_setup jsonb DEFAULT '{}',published boolean DEFAULT true,protest_tickets_per_season integer DEFAULT 3,points_system jsonb DEFAULT '{"points_per_position":[25,20,16],"min_finish_percent":70}');
+ CREATE TABLE public.divisions(id uuid PRIMARY KEY,league_id uuid,name text,track text DEFAULT 'Spa',layout text,race_date timestamptz,am_race_date timestamptz,settings jsonb DEFAULT '{}');
+ CREATE TABLE public.entries(id uuid DEFAULT gen_random_uuid(),league_id uuid,division_id uuid,user_id uuid,driver_name text,car_class text,driver_category text,waitlist boolean DEFAULT false,created_at timestamptz DEFAULT now()-interval '30 days',withdrawn_at timestamptz);
+ CREATE TABLE public.division_absences(division_id uuid,user_id uuid);
+ CREATE TABLE public.protests(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),division_id uuid,submitted_by uuid,description text,lap_number integer,corner text,video_url text,involved_drivers text,status text DEFAULT 'open',created_at timestamptz DEFAULT now(),verdict_outcome text,verdict_details jsonb,verdict_reason text,ruled_by uuid,ruled_at timestamptz);
+ CREATE TABLE public.protest_involved(id uuid DEFAULT gen_random_uuid(),protest_id uuid,user_id uuid,driver_name text,response text);
+ CREATE TABLE public.league_results(id uuid DEFAULT gen_random_uuid(),user_id uuid,league_id uuid,division_id uuid,round integer,track text,layout text,car_class text,position integer,points numeric,session_type text,laps integer,time_penalty_ms integer,points_penalty numeric,dsq boolean,status text,best_lap_ms integer);
+ `);
+ for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
+ await db.query('INSERT INTO public.profiles VALUES ($1),($2),($3)',[A,B,C]);
+ await db.query("INSERT INTO public.user_roles VALUES ($1,'admin'),($2,'steward')",[A,B]);
+ await db.query("INSERT INTO public.leagues(id,server_setup) VALUES ($1,$2::jsonb)",[L,JSON.stringify({server1_name:'1. Div',server2_name:'2 + 3. Div',server2_classes:['LMGT3|Am']})]);
+ await db.query("INSERT INTO public.divisions(id,league_id,name,race_date,am_race_date) VALUES ($1,$2,'R1',now()-interval '2 hours',now()+interval '7 days')",[D,L]);
+ for (const [id,name,cat] of [[A,'Kører A','Pro'],[B,'Kører B','Pro'],[C,'Kører C','Am']]) await db.query('INSERT INTO public.entries(league_id,user_id,driver_name,car_class,driver_category) VALUES ($1,$2,$3,\'LMGT3\',$4)',[L,id,name,cat]);
+ await caller(A);
+},30000);
+afterAll(async()=>{ await db.close(); });
+describe('server protest SQL and atomic results',()=>{
+ it('reports custom name and 1+24 hour window for the participant only',async()=>{
+  const ctx=await scalar('SELECT public.protest_context($1)',[D]) as any[];
+  expect(ctx).toHaveLength(1); expect(ctx[0].server_name).toBe('1. Div');
+  expect(Date.parse(ctx[0].closes_at)-Date.parse(ctx[0].opens_at)).toBe(24*3600000);
+  expect(ctx[0].participants.map((p:any)=>p.user_id)).toEqual([B]);
+ });
+ it('rejects cross-server direct RPC without leaving a partial protest',async()=>{
+  await expect(db.query('SELECT public.submit_server_protest($1,\'server1\',$2,\'Cross server\')',[D,[B,C]])).rejects.toThrow('samme server');
+  expect(await scalar('SELECT count(*)::integer FROM public.protests')).toBe(0);
+ });
+ it('rejects a protest before the later server opens',async()=>{
+  await caller(C); await expect(db.query('SELECT public.submit_server_protest($1,\'server2\',$2,\'Too soon\')',[D,[B]])).rejects.toThrow('ikke åbent'); await caller(A);
+ });
+ it('accepts and snapshots one atomic same-server protest',async()=>{
+  const pid=await scalar('SELECT public.submit_server_protest($1,\'server1\',$2,\'Racing incident\')',[D,[B,B]]);
+  expect(await scalar('SELECT count(*)::integer FROM public.protest_involved WHERE protest_id=$1',[pid])).toBe(1);
+  expect(await scalar('SELECT server_name_snapshot FROM public.protests WHERE id=$1',[pid])).toBe('1. Div');
+  await db.query("UPDATE public.protests SET status='ruled',verdict_outcome='point_penalty',verdict_details=$1::jsonb WHERE id=$2",[JSON.stringify({applied_penalties:{[B]:{points:4}}}),pid]);
+ });
+ it('locks identity/party changes while permitting responses',async()=>{
+  await expect(db.query('UPDATE public.protest_involved SET user_id=$1',[C])).rejects.toThrow('kan ikke ændres');
+  await db.exec("UPDATE public.protest_involved SET response='Forklaring'");
+  await expect(db.exec("UPDATE public.protests SET server_key='server2'")).rejects.toThrow('kan ikke ændres');
+ });
+ it('allows division overrides and refuses after closing',async()=>{
+  await db.query('UPDATE public.divisions SET protest_open_delay_hours=0,protest_window_hours=1 WHERE id=$1',[D]);
+  await expect(db.query('SELECT public.submit_server_protest($1,\'server1\',$2,\'Late\')',[D,[B]])).rejects.toThrow('ikke åbent');
+  await db.query('UPDATE public.divisions SET protest_open_delay_hours=NULL,protest_window_hours=NULL WHERE id=$1',[D]);
+ });
+ it('protects admin result saving and anonymous execution privileges',async()=>{
+  await caller(B); await expect(db.query("SELECT public.save_server_results($1,'server1','[]','[]')",[D])).rejects.toThrow('Kun admins'); await caller(A);
+  expect(await scalar("SELECT has_function_privilege('anon','public.submit_server_protest(uuid,text,uuid[],text,integer,text,text)','EXECUTE')")).toBe(false);
+ });
+ it('preserves earlier server results and rulings when the second server saves',async()=>{
+  await db.query("SELECT public.save_server_results($1,'server1',$2::jsonb,NULL,1)",[D,JSON.stringify([result(A,'Pro'),result(B,'Pro',20)])]);
+  const before=await scalar("SELECT settings->'results' FROM public.divisions WHERE id=$1",[D]) as any[];
+  expect(before.find(r=>r.user_id===B).penalty_points).toBe(4);
+  await db.query("SELECT public.confirm_server_results($1,'server1',true)",[D]);
+  await db.query("SELECT public.save_server_results($1,'server2',$2::jsonb,NULL,1)",[D,JSON.stringify([result(C,'Am')])]);
+  const after=await scalar("SELECT settings->'results' FROM public.divisions WHERE id=$1",[D]) as any[];
+  expect(after.filter(r=>r.server_key==='server1')).toEqual(before);
+  expect(await scalar("SELECT (settings->'server_results_confirmed'->>'server1')::boolean FROM public.divisions WHERE id=$1",[D])).toBe(true);
+  expect(await scalar('SELECT count(*)::integer FROM public.league_results WHERE division_id=$1',[D])).toBe(3);
+  expect(await scalar('SELECT points_penalty FROM public.league_results WHERE user_id=$1',[B])).toBe('4');
+ });
+ it('reupload cannot erase a ruled penalty or duplicate ledger rows',async()=>{
+  await db.query("SELECT public.save_server_results($1,'server1',$2::jsonb,NULL,1)",[D,JSON.stringify([result(A,'Pro'),result(B,'Pro')])]);
+  expect(await scalar('SELECT count(*)::integer FROM public.league_results WHERE division_id=$1',[D])).toBe(3);
+  expect(await scalar('SELECT points_penalty FROM public.league_results WHERE user_id=$1',[B])).toBe('4');
+ });
+ it('stewards can apply and revise rulings without duplicates or general result access',async()=>{
+  const pid=await scalar('SELECT id FROM public.protests LIMIT 1');
+  await caller(B);
+  await db.query("SELECT public.rule_server_protest($1,'point_penalty','Afgørelse',$2,0,6)",[pid,[B]]);
+  expect(await scalar('SELECT points_penalty FROM public.league_results WHERE user_id=$1',[B])).toBe('6');
+  await db.query("SELECT public.rule_server_protest($1,'point_penalty','Afgørelse',$2,0,6)",[pid,[B]]);
+  expect(await scalar('SELECT points_penalty FROM public.league_results WHERE user_id=$1',[B])).toBe('6');
+  await db.query("SELECT public.rule_server_protest($1,'no_penalty','Ændret',$2,0,0)",[pid,[]]);
+  expect(await scalar('SELECT points_penalty FROM public.league_results WHERE user_id=$1',[B])).toBe('0');
+  await expect(db.query("SELECT public.save_server_results($1,'server1','[]',NULL)",[D])).rejects.toThrow('Kun admins');
+  await expect(db.query("SELECT public.rule_server_protest($1,'point_penalty','Forkert kører',$2,0,4)",[pid,[C]])).rejects.toThrow('involverede');
+  expect(await scalar('SELECT count(*)::integer FROM public.league_results WHERE user_id=$1',[C])).toBe(1);
+  expect(await scalar("SELECT has_function_privilege('authenticated','public.persist_server_results(uuid,text,jsonb,jsonb,integer)','EXECUTE')")).toBe(false);
+  await caller(A);
+ });
+
+});

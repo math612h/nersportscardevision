@@ -1,3 +1,4 @@
+import { parseServerSetup, serverName } from "@/lib/league-servers";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
@@ -60,6 +61,7 @@ function DeleteProtestButton({ protestId }: { protestId: string }) {
 }
 
 export const Route = createFileRoute("/_authenticated/_admin/admin/protests/$protestId")({
+  head: () => ({ meta: [{ title: "Protestsag | LMU Danmark" }, { name: "description", content: "Sagens server, forklaringer og stewardafgørelse." }, { property: "og:title", content: "Protestsag | LMU Danmark" }, { property: "og:description", content: "Sagens server, forklaringer og stewardafgørelse." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: AdminProtestDetail,
 });
 
@@ -82,7 +84,7 @@ function AdminProtestDetail() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("protests")
-        .select("*, divisions(id, name, settings, league_id, leagues(id, name, points_system)), protest_involved(*)")
+        .select("*, divisions(id, name, settings, league_id, leagues(id, name, points_system, server_setup)), protest_involved(*)")
         .eq("id", protestId)
         .single();
       if (error) throw error;
@@ -204,9 +206,10 @@ function AdminProtestDetail() {
           <div className="flex items-start justify-between gap-2">
             <div>
               <CardTitle>{p.divisions?.leagues?.name} · {p.divisions?.name}</CardTitle>
-              <CardDescription>Indsendt {format(new Date(p.created_at), "dd MMM yyyy HH:mm")}</CardDescription>
+              <CardDescription>Indsendt {format(new Date(p.created_at), "dd MMM yyyy HH:mm")}{p.window_closes_at ? ` · Frist ${format(new Date(p.window_closes_at), "dd MMM yyyy HH:mm")}` : ""}</CardDescription>
             </div>
             <div className="flex flex-wrap gap-1">
+              <Badge variant="outline">{p.server_key ? serverName(parseServerSetup(p.divisions?.leagues?.server_setup), p.server_key as "server1" | "server2") : "Historisk · server ikke registreret"}</Badge>
               {p.lap_number != null && <Badge variant="outline">Omg. {p.lap_number}</Badge>}
               {p.corner && <Badge variant="outline">{p.corner}</Badge>}
               {ruled

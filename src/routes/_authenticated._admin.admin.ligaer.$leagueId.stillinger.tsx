@@ -19,7 +19,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import type { ClassConfig } from "@/lib/tracks";
 import { classDisplayName } from "@/lib/class-display";
-import { parseServerSetup, serverName, type ServerSetup } from "@/lib/league-servers";
+import { parseServerSetup, serverName, serverForResult, serverForClass, type ServerSetup } from "@/lib/league-servers";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { parseLmuRaceFile, normalizeCarClass, findBestNameMatch } from "@/lib/lmu-parser";
 import { deleteLeagueRaceResults, setResultsConfirmed, setResultsPublished, recalcLeaguePoints, enforceLeagueDnsLimit, ensureLeagueJoinerPoints } from "@/lib/league-results.functions";
@@ -150,7 +150,7 @@ function AdminStandings() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("divisions")
-        .select("id,name,league_id,settings,race_date,track,layout")
+        .select("id,name,league_id,settings,race_date,am_race_date,track,layout")
         .eq("league_id", leagueId)
         .order("race_date", { ascending: true, nullsFirst: false });
       if (error) throw error;
@@ -386,6 +386,7 @@ function DivisionEditor({
 
 
   const [rows, setRows] = useState<DraftRow[]>(buildInitial);
+  const [serverScope, setServerScope] = useState<"server1" | "server2">("server1");
   const [session, setSession] = useState<SessionKind>("race");
   const [completed, setCompleted] = useState<boolean>(!!division.settings?.completed);
   const [confirmed, setConfirmed] = useState<boolean>(!!division.settings?.results_confirmed);
@@ -549,6 +550,7 @@ function DivisionEditor({
     fileName: string,
     overrides: Record<string, string>,
   ) => {
+    setServerScope(server === "am" ? "server2" : "server1");
     const parsed = parsedRace.drivers;
     let matched = 0;
     const missing: string[] = [];
@@ -575,6 +577,9 @@ function DivisionEditor({
       if (!row) {
         if (drove || !matchCandidates.some((c) => c.user_id === userId)) missing.push(p.name);
         continue;
+      }
+      if (serverForClass(serverSetup, row.car_class, row.driver_category) !== (server === 'am' ? 'server2' : 'server1')) {
+        missing.push(p.name); continue;
       }
       if (kind === "race") {
         const racePosition = p.classPosition ?? p.position ?? null;
@@ -777,6 +782,7 @@ function DivisionEditor({
       const joinerKeySet = new Set(joinerRowsPrev.map((r) => `${r.user_id}|${r.car_class}`));
 
       for (const r of rows) {
+        if (serverForResult(serverSetup, r) !== serverScope) continue;
         const raceBase = parseTimeToMs(r.time_str);
         const raceEff = r.dnf || r.dns || raceBase == null ? null : raceBase + Math.max(0, r.penalty_seconds) * 1000;
         const qBest = parseTimeToMs(r.q_best_str);
@@ -813,6 +819,7 @@ function DivisionEditor({
           best_lap_ms: r.best_lap_ms ?? 0,
           penalty_seconds: Math.max(0, r.penalty_seconds),
           penalty_points: Math.max(0, r.penalty_points),
+          dsq: !!prevStoredResults.find(old => old.user_id === r.user_id && old.car_class === r.car_class)?.dsq,
           dnf: r.dnf && !r.dns,
           dns: r.dns,
           finished: !r.dnf && !r.dns && raceBase != null,
@@ -909,99 +916,17 @@ function DivisionEditor({
         results: [...raceResults, ...preservedJoiners],
         quali_results: qualiResults,
       };
-      const { error } = await supabase.from("divisions").update({ settings: newSettings }).eq("id", division.id);
-      if (error) throw error;
-      settingsRef.current = newSettings;
-      if (effectiveCompleted && !completed) setCompleted(true);
-      setConfirmed(false);
-      setPublished(isResultsPublished(prevSettings));
-
-      // Compute round number from division order (by race_date)
-      const sortedDivs = [...allDivisions].sort((a, b) => {
-        const ta = a.race_date ? new Date(a.race_date).getTime() : Number.MAX_SAFE_INTEGER;
-        const tb = b.race_date ? new Date(b.race_date).getTime() : Number.MAX_SAFE_INTEGER;
-        return ta - tb;
+      const sortedDivs = [...allDivisions].sort((a,b) => Date.parse(a.race_date ?? '') - Date.parse(b.race_date ?? ''));
+      const round = Math.max(1, sortedDivs.findIndex(d => d.id === division.id) + 1);
+      const { data: saved, error } = await supabase.rpc("save_server_results", {
+        _division: division.id, _server: serverScope, _race: newSettings.results,
+        _quali: newSettings.quali_results, _round: round,
       });
-      const round = Math.max(1, sortedDivs.findIndex((d) => d.id === division.id) + 1);
-
-      // Sync to league_results (drives ELO, "løb kørt" på profiler og /arkiv)
-      const dbRaceRows = raceResults
-        .filter((r) => r.class_position > 0)
-        .map((r) => ({
-          user_id: r.user_id,
-          league_id: division.league_id,
-          division_id: division.id,
-          round,
-          track: division.track ?? "",
-          layout: division.layout ?? null,
-          car_class: r.car_class,
-          car_model: null,
-          best_lap_ms: null,
-          position: r.class_position,
-          points: r.points,
-          session_type: "race" as const,
-          laps: r.laps ?? null,
-          time_penalty_ms: (r.penalty_seconds ?? 0) * 1000,
-          position_penalty: 0,
-          points_penalty: r.penalty_points ?? 0,
-          dsq: false,
-          status: r.status ?? null,
-        }));
-      const dbQualiRows = qualiResults
-        .filter((r) => r.class_position > 0)
-        .map((r) => ({
-          user_id: r.user_id,
-          league_id: division.league_id,
-          division_id: division.id,
-          round,
-          track: division.track ?? "",
-          layout: division.layout ?? null,
-          car_class: r.car_class,
-          car_model: null,
-          best_lap_ms: r.best_lap_ms ?? null,
-          position: r.class_position,
-          points: 0,
-          session_type: "qualifying" as const,
-          laps: null,
-          time_penalty_ms: 0,
-          position_penalty: 0,
-          points_penalty: 0,
-          dsq: false,
-          status: r.status ?? null,
-        }));
-
-      const dbUserIds = Array.from(new Set([...dbRaceRows, ...dbQualiRows].map((r) => r.user_id)));
-      const validUserIds = new Set<string>();
-      if (dbUserIds.length > 0) {
-        const { data: existingUsers, error: usersErr } = await supabase
-          .from("profiles")
-          .select("id")
-          .in("id", dbUserIds);
-        if (usersErr) throw usersErr;
-        for (const user of existingUsers ?? []) validUserIds.add(user.id as string);
-      }
-      const validRaceRows = dbRaceRows.filter((r) => validUserIds.has(r.user_id));
-      const validQualiRows = dbQualiRows.filter((r) => validUserIds.has(r.user_id));
-
-      // Bevar tiltrædelsesrækker (status 'joiner') — de synkes separat
-      const { error: deleteRaceErr } = await supabase.from("league_results").delete().eq("division_id", division.id).eq("session_type", "race").or("status.is.null,status.neq.joiner");
-      if (deleteRaceErr) throw deleteRaceErr;
-      // Fjern joiner-rækker for kørere der nu har et rigtigt resultat i klassen
-      for (const r of validRaceRows) {
-        await supabase.from("league_results").delete()
-          .eq("division_id", division.id).eq("session_type", "race").eq("status", "joiner")
-          .eq("user_id", r.user_id).eq("car_class", r.car_class);
-      }
-      const { error: deleteQualiErr } = await supabase.from("league_results").delete().eq("division_id", division.id).eq("session_type", "qualifying");
-      if (deleteQualiErr) throw deleteQualiErr;
-      if (validRaceRows.length > 0) {
-        const { error: rErr } = await supabase.from("league_results").insert(validRaceRows);
-        if (rErr) throw rErr;
-      }
-      if (validQualiRows.length > 0) {
-        const { error: qErr } = await supabase.from("league_results").insert(validQualiRows);
-        if (qErr) throw qErr;
-      }
+      if (error) throw error;
+      settingsRef.current = saved;
+      setCompleted(true);
+      setConfirmed(false);
+      setPublished(isResultsPublished(saved));
 
       // Tiltrædelsespoint (også for reserver der kørte denne afdeling).
       try {
@@ -1119,7 +1044,7 @@ function DivisionEditor({
                 setConfirming(true);
                 try {
                   const next = !confirmed;
-                  await confirmResults({ data: { leagueId: division.league_id, divisionId: division.id, confirmed: next } });
+                  await confirmResults({ data: { leagueId: division.league_id, divisionId: division.id, confirmed: next, serverKey: serverScope } });
                   setConfirmed(next);
                   toast.success(next ? "Resultater bekræftet" : "Bekræftelse fjernet");
                   onSaved();
@@ -1132,6 +1057,11 @@ function DivisionEditor({
             >
               <Check className="h-4 w-4" /> {confirming ? "Gemmer…" : confirmed ? "Fjern bekræftelse" : "Bekræft resultater"}
             </Button>
+            <Select value={serverScope} onValueChange={v => {
+              setServerScope(v as "server1" | "server2");
+              setConfirmed(!!division.settings?.server_results_confirmed?.[v]);
+            }}><SelectTrigger className="w-full sm:w-[240px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="server1">{serverLabels.pro}</SelectItem><SelectItem value="server2">{serverLabels.am}</SelectItem></SelectContent></Select>
+            <p className="w-full text-xs text-muted-foreground">Gem og bekræft gælder kun {serverScope === "server1" ? serverLabels.pro : serverLabels.am}. Den anden servers resultater og kendelser bevares.</p>
             <input
               ref={proInputRef}
               type="file"
@@ -1295,7 +1225,7 @@ function DivisionEditor({
                               ) : null}
                               {r.source_server ? (
                                 <span className="ml-2 rounded border border-border px-1 py-0.5 text-[10px] uppercase text-muted-foreground align-middle">
-                                  {r.source_server}
+                                  {serverLabels[r.source_server]}
                                 </span>
                               ) : null}
                             </td>
