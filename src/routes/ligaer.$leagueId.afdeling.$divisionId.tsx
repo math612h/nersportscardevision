@@ -431,6 +431,8 @@ function DivisionDetail() {
         <ClientOnly fallback={null}>
           <Suspense fallback={null}>
             <DriversBriefing
+                  serverKey={myServer ?? "server1"}
+                  serverLabel={serverName(serverSetup,myServer ?? "server1")}
               divisionId={divisionId}
               raceDate={myRaceDate}
               briefingOpenMinutesBefore={
@@ -903,14 +905,14 @@ function ProtestDialog({ leagueId, divisionId, currentUserId, ticketsPerSeason }
     try { await notify({ data: { protestId } }); }
     catch { toast.warning("Protesten er gemt, men beskeden kunne ikke sendes."); }
 
-    toast.success("Protest indsendt – indklagede har fået besked");
+    toast.success("Protest indsendt");
     setOpen(false); reset();
   };
 
   return (
     <div className="space-y-2">
       {contexts.length > 1 && <Select value={context?.server_key} onValueChange={v => { setChosenServer(v as ServerKey); setInvolved([""]); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{contexts.map(c => <SelectItem key={c.server_key} value={c.server_key}>{c.server_name}</SelectItem>)}</SelectContent></Select>}
-      <p className="text-xs text-muted-foreground">{contextError ? "Kunne ikke hente protestfristen. Prøv igen." : !context ? "Protester kræver deltagelse i denne afdeling." : `${context.server_name} · ${windowOpen ? "Frist" : context.opens_at && Date.now() < Date.parse(context.opens_at) ? "Åbner" : "Lukket"}: ${format(new Date((windowOpen ? context.closes_at : context.opens_at) ?? 0), "dd MMM yyyy HH:mm")}`}</p>
+      <p className="text-xs text-muted-foreground">{contextError ? "Kunne ikke hente protestfristen. Prøv igen." : !context ? "Protester kræver deltagelse i denne afdeling." : `${context.server_name} · ${windowOpen ? "Frist" : context.opens_at && Date.now() < Date.parse(context.opens_at) ? "Åbner" : "Lukket"}: ${format(new Date((context.opens_at && Date.now() < Date.parse(context.opens_at) ? context.opens_at : context.closes_at) ?? 0), "dd MMM yyyy HH:mm")}`}</p>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button disabled={!windowOpen || outOfTickets} variant="outline" className="gap-1"><MessageSquareWarning className="h-4 w-4" /> Indsend protest</Button></DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto">

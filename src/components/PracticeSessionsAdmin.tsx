@@ -1,3 +1,4 @@
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { parseServerSetup, type ServerKey } from "@/lib/league-servers";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -86,6 +87,7 @@ function PracticeSessionDialog({ divisionId, session, onDone }: { divisionId: st
   const isEdit = Boolean(session?.id);
   const [open, setOpen] = useState(false);
   const [serverName, setServerName] = useState("");
+  const [selectedServer, setSelectedServer] = useState<"shared" | ServerKey>("shared");
   const [lobbyCode, setLobbyCode] = useState("");
   const [lobbyPassword, setLobbyPassword] = useState("");
   const [hasQualifying, setHasQualifying] = useState(false);
@@ -97,6 +99,7 @@ function PracticeSessionDialog({ divisionId, session, onDone }: { divisionId: st
   const [saving, setSaving] = useState(false);
 
   const reset = () => {
+    setSelectedServer(session?.server_key ?? "shared");
     setServerName(session?.server_name ?? "");
     setLobbyCode(session?.lobby_code ?? "");
     setLobbyPassword(session?.lobby_password ?? "");
@@ -119,6 +122,7 @@ function PracticeSessionDialog({ divisionId, session, onDone }: { divisionId: st
     return parseServerSetup(data.leagues?.server_setup);
   }});
   const duplicateFromDivision = async (server: ServerKey) => {
+    setSelectedServer(server);
     const { data: div, error: dErr } = await supabase
       .from("divisions").select("settings, race_date").eq("id", divisionId).maybeSingle();
     if (dErr) return toast.error(dErr.message);
@@ -137,6 +141,7 @@ function PracticeSessionDialog({ divisionId, session, onDone }: { divisionId: st
     e.preventDefault();
     setSaving(true);
     const payload = {
+      server_key: selectedServer === "shared" ? null : selectedServer,
       server_name: serverName.trim() || null,
       lobby_code: lobbyCode.trim() || null,
       lobby_password: lobbyPassword.trim() || null,
@@ -175,6 +180,7 @@ function PracticeSessionDialog({ divisionId, session, onDone }: { divisionId: st
           <Button type="button" variant="secondary" size="sm" className="gap-1" onClick={() => duplicateFromDivision("server2")}><Copy className="h-3.5 w-3.5" /> Kopiér {divisionSetup?.server2_name ?? "server 2"}</Button>
           <p className="-mt-1 text-xs text-muted-foreground">Banen er automatisk den samme som afdelingen.</p>
 
+          <div><Label>Tilknyttet server</Label><Select value={selectedServer} onValueChange={v=>setSelectedServer(v as "shared" | ServerKey)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="shared">Begge servere</SelectItem><SelectItem value="server1">{divisionSetup?.server1_name ?? "Server 1"}</SelectItem><SelectItem value="server2">{divisionSetup?.server2_name ?? "Server 2"}</SelectItem></SelectContent></Select></div>
           <div>
             <Label>Server navn</Label>
             <Input maxLength={100} value={serverName} onChange={(e) => setServerName(e.target.value)} placeholder="fx LMU DK Practice" />

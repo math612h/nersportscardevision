@@ -413,7 +413,7 @@ function DivisionEditor({
   useEffect(() => {
     setRows(buildInitial());
     setCompleted(!!division.settings?.completed);
-    setConfirmed(!!division.settings?.results_confirmed);
+    setConfirmed(!!(division.settings?.server_results_confirmed?.[serverScope] ?? division.settings?.results_confirmed));
     setPublished(isResultsPublished(division.settings));
     setImportedInfo(null);
     setImportedFiles({});
@@ -514,15 +514,10 @@ function DivisionEditor({
     unmatchedNames: string[],
   ) => {
     try {
-      const prevSettings = (settingsRef.current ?? {}) as any;
       const key = `${server}_${kind}`;
-      const imports = {
-        ...(prevSettings.imports ?? {}),
-        [key]: { fileName, kind, server, uploadedAt: new Date().toISOString(), parsed: parsedRace, unmatched: unmatchedNames },
-      };
-      const newSettings = { ...prevSettings, imports };
-      settingsRef.current = newSettings;
-      await supabase.from("divisions").update({ settings: newSettings }).eq("id", division.id);
+      const { data, error } = await supabase.rpc("save_result_import", { _division: division.id, _key: key, _import: { fileName, kind, server, uploadedAt: new Date().toISOString(), parsed: parsedRace, unmatched: unmatchedNames } });
+      if (error) throw error;
+      settingsRef.current = data;
     } catch {
       // Persistens er nice-to-have; importen er allerede anvendt i editoren.
     }
@@ -1096,30 +1091,14 @@ function DivisionEditor({
               disabled={resetting || saving}
               onClick={async () => {
                 const label = session === "race" ? "race" : "quali";
-                if (!confirm(`Slet gemte ${label}-resultater for ${division.name}?`)) return;
+                if (!confirm(`Slet gemte ${label}-resultater for ${division.name} · ${serverScope === "server1" ? serverLabels.pro : serverLabels.am}?`)) return;
                 setResetting(true);
                 try {
-                  const res = await deleteResults({ data: { leagueId: division.league_id, divisionId: division.id, sessionType: session, clearDivisionSettings: session === "race" } });
-                  setRows((prev) => prev.map((r) => session === "race"
+                  const res = await deleteResults({ data: { leagueId: division.league_id, divisionId: division.id, sessionType: session, clearDivisionSettings: session === "race", serverKey: serverScope } });
+                  setRows(prev => prev.map(r => serverForResult(serverSetup,r) !== serverScope ? r : session === "race"
                     ? { ...r, time_str: "", laps: null, race_position: null, penalty_seconds: 0, penalty_points: 0, dnf: false, dns: false }
-                    : { ...r, q_best_str: "", q_dns: false }
-                  ));
-                  if (session === "race") setCompleted(false);
-                  // Also clear from settings
-                  const key = session === "race" ? "results" : "quali_results";
-                  const newSettings: any = { ...((settingsRef.current ?? division.settings ?? {}) as any), [key]: [] };
-                  if (session === "race") {
-                    newSettings.completed = false;
-                    newSettings.completed_at = null;
-                    newSettings.results_confirmed = false;
-                    newSettings.results_confirmed_at = null;
-                    newSettings.results_published = false;
-                    newSettings.results_published_at = null;
-                    setConfirmed(false);
-                    setPublished(false);
-                  }
-                  await supabase.from("divisions").update({ settings: newSettings }).eq("id", division.id);
-                  settingsRef.current = newSettings;
+                    : { ...r, q_best_str: "", q_dns: false }));
+                  setConfirmed(false);
                   toast.success(`${label} nulstillet (${res.deleted} rækker fjernet)`);
                   onSaved();
                 } catch (e: any) {
@@ -1170,12 +1149,13 @@ function DivisionEditor({
         {groupKeys.map((k) => {
           const [cls, cat] = k.split("|");
           const cfg = configs.find((c) => c.car_class === cls && c.driver_category === cat);
-          const groupRows = preview[k] ?? [];
+          const groupRows = (preview[k] ?? []).filter(row => serverForResult(serverSetup,row) === serverScope);
           if (groupRows.length === 0) return null;
           return (
             <div key={k} className="space-y-2">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold">{cfg ? classDisplayName(cfg) : cls}</h3>
+                <Badge variant="secondary">{serverName(serverSetup,serverScope)}</Badge>
                 {!cfg?.display_name?.trim() && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
               </div>
               <div className="overflow-x-auto rounded-md border border-border">

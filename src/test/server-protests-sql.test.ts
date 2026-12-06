@@ -22,10 +22,10 @@ beforeAll(async()=>{
  CREATE TABLE public.entries(id uuid DEFAULT gen_random_uuid(),league_id uuid,division_id uuid,user_id uuid,driver_name text,car_class text,driver_category text,waitlist boolean DEFAULT false,created_at timestamptz DEFAULT now()-interval '30 days',withdrawn_at timestamptz);
  CREATE TABLE public.division_absences(division_id uuid,user_id uuid);
  CREATE TABLE public.protests(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),division_id uuid,submitted_by uuid,description text,lap_number integer,corner text,video_url text,involved_drivers text,status text DEFAULT 'open',created_at timestamptz DEFAULT now(),verdict_outcome text,verdict_details jsonb,verdict_reason text,ruled_by uuid,ruled_at timestamptz);
- CREATE TABLE public.protest_involved(id uuid DEFAULT gen_random_uuid(),protest_id uuid,user_id uuid,driver_name text,response text);
- CREATE TABLE public.league_results(id uuid DEFAULT gen_random_uuid(),user_id uuid,league_id uuid,division_id uuid,round integer,track text,layout text,car_class text,position integer,points numeric,session_type text,laps integer,time_penalty_ms integer,points_penalty numeric,dsq boolean,status text,best_lap_ms integer);
+ CREATE TABLE public.protest_involved(id uuid DEFAULT gen_random_uuid(),protest_id uuid REFERENCES public.protests(id) ON DELETE CASCADE,user_id uuid,driver_name text,response text);
+ CREATE TABLE public.league_results(id uuid DEFAULT gen_random_uuid(),user_id uuid,league_id uuid,division_id uuid,round integer,track text,layout text,car_class text,position integer,points numeric,session_type text,laps integer,time_penalty_ms integer,points_penalty numeric,dsq boolean,status text,best_lap_ms integer,car_model text,position_penalty integer);
  `);
- for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
+ for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings','0042_preserve_server_result_metadata','0043_atomic_server_joiner_points','0044_joiner_result_match_scope','0045_protest_participant_integrity']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
  await db.query('INSERT INTO public.profiles VALUES ($1),($2),($3)',[A,B,C]);
  await db.query("INSERT INTO public.user_roles VALUES ($1,'admin'),($2,'steward')",[A,B]);
  await db.query("INSERT INTO public.leagues(id,server_setup) VALUES ($1,$2::jsonb)",[L,JSON.stringify({server1_name:'1. Div',server2_name:'2 + 3. Div',server2_classes:['LMGT3|Am']})]);
@@ -98,6 +98,36 @@ describe('server protest SQL and atomic results',()=>{
   await expect(db.query("SELECT public.rule_server_protest($1,'point_penalty','Forkert kører',$2,0,4)",[pid,[C]])).rejects.toThrow('involverede');
   expect(await scalar('SELECT count(*)::integer FROM public.league_results WHERE user_id=$1',[C])).toBe(1);
   expect(await scalar("SELECT has_function_privilege('authenticated','public.persist_server_results(uuid,text,jsonb,jsonb,integer)','EXECUTE')")).toBe(false);
+  await caller(A);
+ });
+
+ it('joiner patches retain live result copy, confirmation and round metadata',async()=>{
+  const before=await scalar("SELECT settings->'results' FROM public.divisions WHERE id=$1",[D]);
+  const joiner={user_id:A,car_class:'LMP2',driver_category:'Open',driver_name:'Kører A',joiner:true,points:8,status:'joiner'};
+  await db.query('SELECT public.replace_joiner_results($1,$2::jsonb,NULL)',[D,JSON.stringify([joiner,{...joiner,car_class:'LMGT3'}])]);
+  const after=await scalar("SELECT settings->'results' FROM public.divisions WHERE id=$1",[D]) as any[];
+  expect(after.filter(r=>!r.joiner)).toEqual(before);
+  expect(after.filter(r=>r.joiner)).toHaveLength(1);
+  expect(await scalar("SELECT round FROM public.league_results WHERE user_id=$1 AND car_class='LMP2'",[A])).toBe(1);
+ });
+
+ it('rejects an incomplete direct insert and removing the last involved driver',async()=>{
+  await expect(db.query("INSERT INTO public.protests(division_id,submitted_by,server_key,description) VALUES($1,$2,'server1','Incomplete')",[D,A])).rejects.toThrow('samlet protestindsendelse');
+  await expect(db.exec('DELETE FROM public.protest_involved')).rejects.toThrow('mindst én involveret');
+ });
+ it('waitlist-only drivers cannot protest; accepted reserves before start can',async()=>{
+  const reserve='00000000-0000-4000-8000-000000000004';
+  await db.query('INSERT INTO public.profiles VALUES ($1)',[reserve]);
+  await db.query("INSERT INTO public.entries(league_id,user_id,driver_name,car_class,driver_category,waitlist) VALUES($1,$2,'Reserve','LMP2','Open',true)",[L,reserve]);
+  await caller(reserve); expect(await scalar('SELECT public.protest_context($1)',[D])).toEqual([]);
+  await db.query("INSERT INTO public.entries(league_id,division_id,user_id,driver_name,car_class,driver_category,waitlist) VALUES($1,$2,$3,'Reserve','LMP2','Open',false)",[L,D,reserve]);
+  const ctx=await scalar('SELECT public.protest_context($1)',[D]) as any[];
+  expect(ctx[0].server_name).toBe('1. Div'); await caller(A);
+ });
+ it('recorded result server wins over later season mapping edits',async()=>{
+  await db.query("UPDATE public.leagues SET server_setup=server_setup || '{\"server2_classes\":[]}'::jsonb WHERE id=$1",[L]);
+  await caller(C); const ctx=await scalar('SELECT public.protest_context($1)',[D]) as any[];
+  expect(ctx.map(c=>c.server_key)).toEqual(['server2']);
   await caller(A);
  });
 

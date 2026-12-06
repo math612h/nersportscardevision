@@ -1,3 +1,4 @@
+import { parseServerSetup, serverName } from "@/lib/league-servers";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -35,7 +36,7 @@ function MyProtests() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("protests")
-        .select("*, divisions(name, leagues(name)), protest_involved(*)")
+        .select("*, divisions(name, leagues(name,server_setup)), protest_involved(*)")
         .eq("submitted_by", userId!)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -49,7 +50,7 @@ function MyProtests() {
     queryFn: async () => {
       const { data: inv, error } = await supabase
         .from("protest_involved")
-        .select("*, protests(*, divisions(name, leagues(name)))")
+        .select("*, protests(*, divisions(name, leagues(name,server_setup)))")
         .eq("user_id", userId!)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -131,6 +132,7 @@ function ProtestHeader({ p }: { p: any }) {
             {p.divisions?.leagues?.name ?? "Liga"}
           </p>
           <CardTitle className="text-base">{p.divisions?.name ?? "Afdeling"}</CardTitle>
+          <Badge variant="outline" className="mt-1">{p.server_key ? serverName(parseServerSetup(p.divisions?.leagues?.server_setup), p.server_key) : "Historisk · server ikke registreret"}</Badge>
           <CardDescription className="text-xs">{format(new Date(p.created_at), "dd MMM yyyy HH:mm")}</CardDescription>
         </div>
         {ruled ? (

@@ -1,3 +1,4 @@
+import { parseServerSetup, serverName } from "./league-servers";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -11,13 +12,13 @@ export const deleteProtest = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: roles } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", context.userId);
+    const { data: roles } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
     const ok = (roles ?? []).some((r: { role: string }) => r.role === "admin" || r.role === "steward");
     if (!ok) throw new Error("Kun admins og stewards kan slette protester.");
 
     const { data: protest, error: pErr } = await supabaseAdmin
       .from("protests")
-      .select("id, status, division_id, divisions(name, leagues(name))")
+      .select("id, status, server_key, division_id, divisions(name, leagues(name,server_setup))")
       .eq("id", data.protestId)
       .maybeSingle();
     if (pErr || !protest) throw new Error(pErr?.message ?? "Protest ikke fundet");
@@ -29,10 +30,9 @@ export const deleteProtest = createServerFn({ method: "POST" })
       .eq("protest_id", data.protestId);
     const userIds = [...new Set((involved ?? []).map((r: any) => r.user_id).filter(Boolean))] as string[];
 
-    const { error: iErr } = await supabaseAdmin.from("protest_involved").delete().eq("protest_id", data.protestId);
-    if (iErr) throw new Error(iErr.message);
-    const { error: dErr } = await supabaseAdmin.from("protests").delete().eq("id", data.protestId);
-    if (dErr) throw new Error(dErr.message);
+    // Involved rows are deleted by the verified ON DELETE CASCADE in this same transaction.
+    const { data: deleted, error: dErr } = await supabaseAdmin.from("protests").delete().eq("id", data.protestId).eq("status", "open").select("id").maybeSingle();
+    if (dErr || !deleted) throw new Error(dErr?.message ?? "Sagen er allerede afgjort eller fjernet.");
 
     try {
       await (supabaseAdmin as any).rpc("log_audit", {
@@ -42,7 +42,7 @@ export const deleteProtest = createServerFn({ method: "POST" })
     } catch (_) {}
 
     const liga = (protest as any).divisions?.leagues?.name ?? "ligaen";
-    const afd = (protest as any).divisions?.name ?? "";
+    const afd = ((protest as any).divisions?.name ?? "") + (protest.server_key ? " · " + serverName(parseServerSetup((protest as any).divisions?.leagues?.server_setup), protest.server_key as "server1" | "server2") : "");
     const title = "Protest fjernet";
     const body = `Protesten fra ${liga}${afd ? " · " + afd : ""}, som du var indklaget i, er blevet fjernet uden følger for nogen af de involverede.`;
     const link = "/mine-protests";

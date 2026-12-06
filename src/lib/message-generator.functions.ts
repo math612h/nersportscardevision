@@ -196,7 +196,7 @@ export const generateAutoMessage = createServerFn({ method: "POST" })
       };
 
       const raceStart = div.race_date ? new Date(div.race_date) : null;
-      const briefingMinutesBefore = 20;
+      const briefingMinutesBefore = Number(eventSettings.briefing_open_minutes_before ?? 30);
       const briefingStart = raceStart
         ? new Date(raceStart.getTime() - briefingMinutesBefore * 60_000)
         : null;

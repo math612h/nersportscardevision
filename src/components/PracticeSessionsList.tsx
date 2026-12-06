@@ -1,3 +1,4 @@
+import { parseServerSetup, serverName } from "@/lib/league-servers";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Timer, Users } from "lucide-react";
@@ -41,7 +42,7 @@ export function PracticeSessionsList({ divisionId }: { divisionId: string }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("division_practice_sessions" as any)
-        .select("id,server_name,has_qualifying,has_race,practice_minutes,qualifying_minutes,race_minutes,starts_at")
+        .select("id,server_name,server_key,has_qualifying,has_race,practice_minutes,qualifying_minutes,race_minutes,starts_at,divisions(leagues(server_setup))")
         .eq("division_id", divisionId)
         .order("starts_at", { ascending: true, nullsFirst: false });
       if (error) throw error;
@@ -62,7 +63,7 @@ export function PracticeSessionsList({ divisionId }: { divisionId: string }) {
         {sessions.map((s) => (
           <li key={s.id} className="space-y-1 rounded border border-border/70 bg-background/60 p-2 text-xs">
             <div className="flex items-start justify-between gap-2">
-              <span className="font-medium">{s.server_name || "Practice server"}</span>
+              <span className="font-medium">{s.server_name || "Practice server"} · {s.server_key ? serverName(parseServerSetup(s.divisions?.leagues?.server_setup), s.server_key) : "Begge servere"}</span>
               {s.starts_at && <Countdown target={new Date(s.starts_at).getTime()} />}
             </div>
             <div className="flex flex-wrap gap-1.5">

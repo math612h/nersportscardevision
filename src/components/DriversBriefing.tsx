@@ -1,3 +1,4 @@
+import type { ServerKey } from "@/lib/league-servers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,6 +31,8 @@ import {
 
 type Props = {
   divisionId: string;
+  serverKey: ServerKey;
+  serverLabel: string;
   raceDate: string | null;
   briefingOpenMinutesBefore: number; // default applied at call site
 };
@@ -43,7 +46,7 @@ function fmtCountdown(ms: number) {
   return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
 }
 
-export function DriversBriefing({ divisionId, raceDate, briefingOpenMinutesBefore }: Props) {
+export function DriversBriefing({ divisionId, serverKey, serverLabel, raceDate, briefingOpenMinutesBefore }: Props) {
   const { user, isAdmin } = useAuth();
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -64,7 +67,8 @@ export function DriversBriefing({ divisionId, raceDate, briefingOpenMinutesBefor
 
   const msUntilOpen = opensAt ? opensAt - now : 0;
   const isOpen = opensAt ? now >= opensAt : false;
-  const canEnter = isAdmin || isOpen;
+  const isClosed = !!raceDate && now > Date.parse(raceDate) + 12 * 3600000;
+  const canEnter = isAdmin || (isOpen && !isClosed);
 
   return (
     <>
@@ -79,15 +83,16 @@ export function DriversBriefing({ divisionId, raceDate, briefingOpenMinutesBefor
       >
         <Radio className="h-6 w-6" />
         <span className="flex flex-col items-start leading-tight">
-          <span className="text-lg">Drivers Briefing</span>
+          <span className="text-lg">Drivers Briefing · {serverLabel}</span>
           {!isOpen && opensAt && (
             <span className="text-xs font-medium opacity-80">
               Åbner om {fmtCountdown(msUntilOpen)}
             </span>
           )}
-          {isOpen && (
+          {isOpen && !isClosed && (
             <span className="text-xs font-medium opacity-90">Tryk for at deltage nu</span>
           )}
+          {isClosed && <span className="text-xs font-medium opacity-80">Briefing er afsluttet</span>}
           {!opensAt && (
             <span className="text-xs font-medium opacity-80">Race-dato mangler</span>
           )}
@@ -97,6 +102,8 @@ export function DriversBriefing({ divisionId, raceDate, briefingOpenMinutesBefor
       {open && (
         <BriefingRoomDialog
           divisionId={divisionId}
+          serverKey={serverKey}
+          serverLabel={serverLabel}
           onClose={() => setOpen(false)}
         />
       )}
@@ -104,14 +111,14 @@ export function DriversBriefing({ divisionId, raceDate, briefingOpenMinutesBefor
   );
 }
 
-function BriefingRoomDialog({ divisionId, onClose }: { divisionId: string; onClose: () => void }) {
+function BriefingRoomDialog({ divisionId, serverKey, serverLabel, onClose }: { divisionId: string; serverKey: ServerKey; serverLabel: string; onClose: () => void }) {
   const fetchToken = useServerFn(getBriefingToken);
   const [conn, setConn] = useState<{ token: string; url: string; isAdmin: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    fetchToken({ data: { divisionId } })
+    fetchToken({ data: { divisionId, serverKey } })
       .then((res) => {
         if (alive) setConn({ token: res.token, url: res.url, isAdmin: res.isAdmin });
       })
@@ -119,14 +126,14 @@ function BriefingRoomDialog({ divisionId, onClose }: { divisionId: string; onClo
     return () => {
       alive = false;
     };
-  }, [divisionId, fetchToken]);
+  }, [divisionId, serverKey, fetchToken]);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Radio className="h-5 w-5 text-primary" /> Drivers Briefing
+            <Radio className="h-5 w-5 text-primary" /> Drivers Briefing · {serverLabel}
           </DialogTitle>
         </DialogHeader>
         {err && <p className="text-sm text-destructive">{err}</p>}
@@ -141,7 +148,7 @@ function BriefingRoomDialog({ divisionId, onClose }: { divisionId: string; onClo
             onError={(e) => setErr(e.message)}
           >
             <RoomAudioRenderer />
-            <BriefingRoomUI divisionId={divisionId} isAdmin={conn.isAdmin} />
+            <BriefingRoomUI divisionId={divisionId} serverKey={serverKey} isAdmin={conn.isAdmin} />
           </LiveKitRoom>
         )}
       </DialogContent>
@@ -156,7 +163,7 @@ type Speaker = {
   isSpeaking: boolean;
 };
 
-function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: boolean }) {
+function BriefingRoomUI({ divisionId, serverKey, isAdmin }: { divisionId: string; serverKey: ServerKey; isAdmin: boolean }) {
   const participants = useParticipants();
   const { localParticipant } = useLocalParticipant();
   const audioTracks = useTracks([Track.Source.Microphone]);
@@ -166,7 +173,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
   const revokeFn = useServerFn(revokeSpeak);
   const removeFn = useServerFn(removeParticipant);
 
-  const handsKey = ["briefing-hands", divisionId];
+  const handsKey = ["briefing-hands", divisionId, serverKey];
   const { data: hands } = useQuery({
     queryKey: handsKey,
     queryFn: async () => {
@@ -174,6 +181,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
         .from("briefing_raised_hands")
         .select("user_id, raised_at")
         .eq("division_id", divisionId)
+        .eq("server_key", serverKey)
         .order("raised_at", { ascending: true });
       if (error) throw error;
       return data ?? [];
@@ -182,7 +190,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
 
   useEffect(() => {
     const ch = supabase
-      .channel(`briefing-hands-${divisionId}`)
+      .channel(`briefing-hands-${divisionId}-${serverKey}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "briefing_raised_hands", filter: `division_id=eq.${divisionId}` },
@@ -192,7 +200,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [divisionId, qc]);
+  }, [divisionId, serverKey, qc]);
 
   const meta = (p: { metadata?: string | null; identity: string; name?: string }) => {
     try {
@@ -223,9 +231,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
   const myHandUp = !!hands?.some((h) => h.user_id === localParticipant.identity);
 
   const raiseHand = async () => {
-    const { error } = await supabase
-      .from("briefing_raised_hands")
-      .insert({ division_id: divisionId, user_id: localParticipant.identity });
+    const { error } = await supabase.rpc("raise_briefing_hand", { _division: divisionId, _server: serverKey });
     if (error && !error.message.includes("duplicate")) toast.error(error.message);
   };
   const lowerHand = async (uid?: string) => {
@@ -234,6 +240,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
       .from("briefing_raised_hands")
       .delete()
       .eq("division_id", divisionId)
+      .eq("server_key", serverKey)
       .eq("user_id", id);
     if (error) toast.error(error.message);
   };
@@ -272,7 +279,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
                   <button
                     onClick={async () => {
                       try {
-                        await revokeFn({ data: { divisionId, participantIdentity: s.identity } });
+                        await revokeFn({ data: { divisionId, serverKey, participantIdentity: s.identity } });
                         toast.success("Mikrofon fjernet");
                       } catch (e: any) {
                         toast.error(e.message);
@@ -338,7 +345,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
                     size="sm"
                     onClick={async () => {
                       try {
-                        await grantFn({ data: { divisionId, participantIdentity: h.userId } });
+                        await grantFn({ data: { divisionId, serverKey, participantIdentity: h.userId } });
                         await lowerHand(h.userId);
                         toast.success("Taleret givet");
                       } catch (e: any) {
@@ -385,7 +392,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
                         <button
                           onClick={async () => {
                             try {
-                              await revokeFn({ data: { divisionId, participantIdentity: p.identity } });
+                              await revokeFn({ data: { divisionId, serverKey, participantIdentity: p.identity } });
                               toast.success("Taleret fjernet");
                             } catch (e: any) { toast.error(e.message); }
                           }}
@@ -398,7 +405,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
                         <button
                           onClick={async () => {
                             try {
-                              await grantFn({ data: { divisionId, participantIdentity: p.identity } });
+                              await grantFn({ data: { divisionId, serverKey, participantIdentity: p.identity } });
                               toast.success("Taleret givet");
                             } catch (e: any) { toast.error(e.message); }
                           }}
@@ -412,7 +419,7 @@ function BriefingRoomUI({ divisionId, isAdmin }: { divisionId: string; isAdmin: 
                     <button
                       onClick={async () => {
                         try {
-                          await removeFn({ data: { divisionId, participantIdentity: p.identity } });
+                          await removeFn({ data: { divisionId, serverKey, participantIdentity: p.identity } });
                           toast.success("Fjernet fra kanal");
                         } catch (e: any) { toast.error(e.message); }
                       }}

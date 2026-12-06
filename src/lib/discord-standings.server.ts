@@ -1,3 +1,4 @@
+import { parseServerSetup, raceDateForResult, serverForClass, serverName } from "./league-servers";
 // Bygger tekst-embeds med liga-stillinger (kørere + teams) til Discord.
 import { isResultsPublished } from "@/lib/results-visibility";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
@@ -58,7 +59,7 @@ export async function buildLeagueStandingsEmbeds(
 ): Promise<{ leagueName: string; channelId: string | null; rounds: number; embeds: StandingsEmbed[] }> {
   const { data: league, error: lerr } = await supabaseAdmin
     .from("leagues")
-    .select("id,name,class_configs,points_system,standings_channel_id")
+    .select("id,name,class_configs,points_system,standings_channel_id,server_setup")
     .eq("id", leagueId)
     .maybeSingle();
   if (lerr) throw lerr;
@@ -67,7 +68,7 @@ export async function buildLeagueStandingsEmbeds(
   const [{ data: divisions }, { data: entries }, { data: teamEntries }] = await Promise.all([
     supabaseAdmin
       .from("divisions")
-      .select("id,name,race_date,settings")
+      .select("id,name,race_date,am_race_date,settings")
       .eq("league_id", leagueId)
       .order("race_date", { ascending: true, nullsFirst: false }),
     supabaseAdmin
@@ -148,7 +149,7 @@ export async function buildLeagueStandingsEmbeds(
   }
   const dropRounds = Math.max(0, Number((league.points_system as any)?.drop_rounds ?? 0)) || 0;
   for (const agg of map.values()) {
-    agg.total = totalAfterDrop(agg.rounds, dropRounds, completed.length) - (agg.penaltyTotal ?? 0);
+    agg.total = totalAfterDrop(agg.rounds, dropRounds, Object.keys(agg.rounds).length) - (agg.penaltyTotal ?? 0);
   }
   const allRows = Array.from(map.values());
 
@@ -179,7 +180,7 @@ export async function buildLeagueStandingsEmbeds(
     const parts = buildTableParts(tableRows);
     parts.forEach((p, idx) => {
       embeds.push({
-        title: `🏁 ${cls} ${cat}${parts.length > 1 ? ` (${idx + 1}/${parts.length})` : ""}`,
+        title: `🏁 ${cls} ${cat} · ${serverName(parseServerSetup(league.server_setup),serverForClass(parseServerSetup(league.server_setup),cls,cat))}${parts.length > 1 ? ` (${idx + 1}/${parts.length})` : ""}`,
         description: p,
         color: COLOR,
       });
@@ -216,9 +217,11 @@ export async function buildLeagueStandingsEmbeds(
       teams: teamInfos,
       pointsPerPosition,
       raceDate: d.race_date ?? null,
+      raceDateForRow: row => raceDateForResult(parseServerSetup(league.server_setup), d, row),
     });
     for (const [cls, list] of ranked.entries()) {
       for (const t of list) {
+        if (!(d.settings?.results as any[] ?? []).some(r => r.car_class === cls)) continue;
         const agg = totals.get(`${t.teamId}|${cls}`);
         if (!agg) continue;
         agg.total += t.points;
@@ -228,7 +231,7 @@ export async function buildLeagueStandingsEmbeds(
     }
   }
   for (const agg of totals.values()) {
-    const dropped = droppedRoundIds(agg.rounds, dropRounds, completed.length);
+    const dropped = droppedRoundIds(agg.rounds, dropRounds, completed.filter(d => (d.settings?.results as any[] ?? []).some(r => r.car_class === agg.cls)).length);
     for (const id of dropped) agg.total -= agg.rounds[id];
   }
   for (const cls of teamClasses) {

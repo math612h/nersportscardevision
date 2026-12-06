@@ -1,3 +1,5 @@
+import { parseServerSetup, serverForClass, serverName } from "@/lib/league-servers";
+import { classDisplayNameFor } from "@/lib/class-display";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -26,12 +28,18 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/_admin/admin/ligaer/$leagueId/entries")({
+  head: () => ({ meta: [{ title: "Deltagere · Admin | LMU Danmark" }, { name: "description", content: "Ligaens deltagere, klasser, servere og venteliste." }, { property: "og:title", content: "Deltagere | LMU Danmark" }, { property: "og:description", content: "Ligaens deltagere, klasser, servere og venteliste." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: AdminEntries,
 });
 
 function AdminEntries() {
   const { leagueId } = useParams({ from: "/_authenticated/_admin/admin/ligaer/$leagueId/entries" });
   const qc = useQueryClient();
+  const { data: leagueSetup } = useQuery({ queryKey: ["entry-server-setup",leagueId], queryFn: async () => {
+    const { data,error }=await supabase.from("leagues").select("server_setup,class_configs").eq("id",leagueId).single();
+    if(error) throw error; return data;
+  }});
+  const setup=parseServerSetup(leagueSetup?.server_setup);
 
   const { data } = useQuery({
     queryKey: ["entries-admin", leagueId],
@@ -226,7 +234,7 @@ function AdminEntries() {
                   );
                   return (
                     <div key={cat} className="ml-2">
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">{cat}</p>
+                      <p className="text-xs uppercase tracking-wide text-muted-foreground">{classDisplayNameFor(Array.isArray(leagueSetup?.class_configs) ? leagueSetup.class_configs as any[] : [], cls, cat)} · {serverName(setup, serverForClass(setup,cls,cat))}</p>
                       {grid.length > 0 && (
                         <ul className="space-y-1">{grid.map((e) => renderRow(e, { waitlist: false }))}</ul>
                       )}

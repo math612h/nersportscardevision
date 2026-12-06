@@ -757,25 +757,27 @@ function NextEventCard() {
       if (error) throw error;
       const rows = (data ?? []).filter((d: any) => !d.settings?.hidden_from_home);
       const leagueIds = Array.from(new Set(rows.map((d: any) => d.league_id)));
-      const myEntries = new Map<string, { car_class: string | null; driver_category: string | null }>();
+      let myEntries: { league_id: string | null; division_id: string | null; car_class: string | null; driver_category: string | null }[] = [];
       if (nextUser && leagueIds.length) {
-        const { data: ents } = await supabase.from("entries").select("league_id,car_class,driver_category")
+        const { data: ents } = await supabase.from("entries").select("league_id,division_id,car_class,driver_category")
           .eq("user_id", nextUser.id).is("withdrawn_at", null).eq("waitlist", false).in("league_id", leagueIds);
-        (ents ?? []).forEach((e: any) => myEntries.set(e.league_id, e));
+        myEntries = ents ?? [];
       }
       // Each division gets the start time that applies to this driver (their class's server).
       const personal = rows.flatMap((d: any) => {
         const setup = parseServerSetup(d.leagues?.server_setup);
-        const ent = myEntries.get(d.league_id);
+        const entries = myEntries.filter(e => e.league_id === d.league_id && (!e.division_id || e.division_id === d.id));
         const split = hasSplitDates(d);
-        const keys: ServerKey[] = ent ? [serverForClass(setup, ent.car_class, ent.driver_category)] : split ? ["server1", "server2"] : ["server1"];
+        const keys: ServerKey[] = entries.length ? [...new Set(entries.map(e => serverForClass(setup,e.car_class,e.driver_category)))] : split ? ["server1", "server2"] : ["server1"];
         return keys.map((k) => {
           const other: ServerKey = k === "server1" ? "server2" : "server1";
           return {
             ...d,
             race_date: raceDateFor(d, k),
-            _server: split ? serverName(setup, k) : null,
-            _mine: !!ent && split,
+            server_key: k,
+            server_label: serverName(setup,k),
+            _server: serverName(setup, k),
+            _mine: entries.length > 0,
             _other: split ? { name: serverName(setup, other), date: raceDateFor(d, other) } : null,
           };
         });
@@ -1034,6 +1036,8 @@ function RaceDaySection({ next }: { next: any }) {
               <ClientOnly fallback={null}>
                 <Suspense fallback={null}>
                   <DriversBriefing
+                    serverKey={next.server_key ?? "server1"}
+                    serverLabel={next.server_label ?? parseServerSetup(next.leagues?.server_setup).server1_name}
                     divisionId={next.id}
                     raceDate={next.race_date}
                     briefingOpenMinutesBefore={briefingOpenMin}

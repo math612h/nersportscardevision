@@ -1,3 +1,4 @@
+import { briefingRoomName } from "./briefing-room";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -6,7 +7,7 @@ import { isBriefingAdmin } from "@/lib/briefing.server";
 /** Mint a LiveKit access token for the current user, scoped to a division's briefing room. */
 export const getBriefingToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ divisionId: z.string().uuid() }).parse(d))
+  .inputValidator((d) => z.object({ divisionId: z.string().uuid(), serverKey: z.enum(["server1","server2"]).default("server1") }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { AccessToken } = await import("livekit-server-sdk");
@@ -17,6 +18,8 @@ export const getBriefingToken = createServerFn({ method: "POST" })
     if (!apiKey || !apiSecret || !wsUrl) throw new Error("LiveKit secrets ikke konfigureret");
 
     const admin = await isBriefingAdmin(supabase, userId);
+    const { data: access, error: accessError } = await supabase.rpc("briefing_access", { _division: data.divisionId, _server: data.serverKey });
+    if (accessError || !(access as any)?.allowed) throw new Error("Briefing er ikke åben for dig på denne server.");
 
     // Fetch display info for the token (name + avatar)
     const { data: profile } = await supabase
@@ -25,7 +28,7 @@ export const getBriefingToken = createServerFn({ method: "POST" })
       .eq("id", userId)
       .maybeSingle();
 
-    const room = `briefing-${data.divisionId}`;
+    const room = briefingRoomName(data.divisionId,data.serverKey);
     const at = new AccessToken(apiKey, apiSecret, {
       identity: userId,
       name: profile?.display_name ?? "Kører",
@@ -33,8 +36,9 @@ export const getBriefingToken = createServerFn({ method: "POST" })
         display_name: profile?.display_name ?? "Kører",
         avatar_url: profile?.avatar_url ?? null,
         is_admin: admin,
+        server_key: data.serverKey,
       }),
-      ttl: 60 * 60 * 6,
+      ttl: admin ? 6 * 3600 : Math.min(6 * 3600, Math.max(1, Math.floor((Date.parse((access as any).closes_at) - Date.now()) / 1000))),
     });
     at.addGrant({
       room,
@@ -53,6 +57,7 @@ export const grantSpeak = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     divisionId: z.string().uuid(),
+    serverKey: z.enum(["server1","server2"]).default("server1"),
     participantIdentity: z.string().min(1).max(128),
   }).parse(d))
   .handler(async ({ data, context }) => {
@@ -65,7 +70,7 @@ export const grantSpeak = createServerFn({ method: "POST" })
       process.env.LIVEKIT_API_KEY ?? "",
       process.env.LIVEKIT_API_SECRET ?? "",
     );
-    const room = `briefing-${data.divisionId}`;
+    const room = briefingRoomName(data.divisionId,data.serverKey);
     await svc.updateParticipant(room, data.participantIdentity, undefined, {
       canSubscribe: true,
       canPublish: true,
@@ -79,6 +84,7 @@ export const revokeSpeak = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     divisionId: z.string().uuid(),
+    serverKey: z.enum(["server1","server2"]).default("server1"),
     participantIdentity: z.string().min(1).max(128),
   }).parse(d))
   .handler(async ({ data, context }) => {
@@ -91,7 +97,7 @@ export const revokeSpeak = createServerFn({ method: "POST" })
       process.env.LIVEKIT_API_KEY ?? "",
       process.env.LIVEKIT_API_SECRET ?? "",
     );
-    const room = `briefing-${data.divisionId}`;
+    const room = briefingRoomName(data.divisionId,data.serverKey);
 
     // Mute their published audio tracks first
     try {
@@ -116,6 +122,7 @@ export const revokeSpeak = createServerFn({ method: "POST" })
       .from("briefing_raised_hands")
       .delete()
       .eq("division_id", data.divisionId)
+      .eq("server_key", data.serverKey)
       .eq("user_id", data.participantIdentity);
 
     return { ok: true };
@@ -126,6 +133,7 @@ export const removeParticipant = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     divisionId: z.string().uuid(),
+    serverKey: z.enum(["server1","server2"]).default("server1"),
     participantIdentity: z.string().min(1).max(128),
   }).parse(d))
   .handler(async ({ data, context }) => {
@@ -138,12 +146,13 @@ export const removeParticipant = createServerFn({ method: "POST" })
       process.env.LIVEKIT_API_KEY ?? "",
       process.env.LIVEKIT_API_SECRET ?? "",
     );
-    const room = `briefing-${data.divisionId}`;
+    const room = briefingRoomName(data.divisionId,data.serverKey);
     await svc.removeParticipant(room, data.participantIdentity);
     await supabase
       .from("briefing_raised_hands")
       .delete()
       .eq("division_id", data.divisionId)
+      .eq("server_key", data.serverKey)
       .eq("user_id", data.participantIdentity);
     return { ok: true };
   });

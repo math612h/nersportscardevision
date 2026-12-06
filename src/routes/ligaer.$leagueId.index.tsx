@@ -418,9 +418,9 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
         </div>
 
         {/* Meta strip: next race + signup count, clean and readable */}
-        {(nextDivision?.race_date || typeof leagueSignupCount === "number") && (
+        {((nextDivision && dateForMe(nextDivision)) || typeof leagueSignupCount === "number") && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-muted/30 px-4 py-2.5 text-xs sm:px-6">
-            {nextDivision?.race_date && (
+            {nextDivision && dateForMe(nextDivision) && (
               <span className="inline-flex flex-wrap items-center gap-1.5 font-medium">
                 <Calendar className="h-3.5 w-3.5 text-primary" />
                 Næste{myServer && anySplit ? ` (${serverName(serverSetup, myServer)})` : ""}: {format(new Date(dateForMe(nextDivision) ?? nextDivision.race_date), "dd MMM HH:mm")}

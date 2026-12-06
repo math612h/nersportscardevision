@@ -139,17 +139,20 @@ export type Database = {
         Row: {
           division_id: string
           raised_at: string
+          server_key: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
           division_id: string
           raised_at?: string
+          server_key?: string
           user_id: string
         }
         Update: {
           division_id?: string
           raised_at?: string
+          server_key?: string
           user_id?: string
         }
         Relationships: [
@@ -684,6 +687,7 @@ export type Database = {
           practice_minutes: number | null
           qualifying_minutes: number | null
           race_minutes: number | null
+          server_key: string | null
           server_name: string | null
           settings: NonNullable<Json>
           starts_at: string | null
@@ -701,6 +705,7 @@ export type Database = {
           practice_minutes?: number | null
           qualifying_minutes?: number | null
           race_minutes?: number | null
+          server_key?: string | null
           server_name?: string | null
           settings?: NonNullable<Json>
           starts_at?: string | null
@@ -717,6 +722,7 @@ export type Database = {
           practice_minutes?: number | null
           qualifying_minutes?: number | null
           race_minutes?: number | null
+          server_key?: string | null
           server_name?: string | null
           settings?: NonNullable<Json>
           starts_at?: string | null
@@ -4373,6 +4379,10 @@ export type Database = {
         Args: { _car_class: string; _league_id: string; _user_id: string }
         Returns: Json
       }
+      briefing_access: {
+        Args: { _division: string; _server: string }
+        Returns: Json
+      }
       cleanup_inactive_addresses: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -4393,6 +4403,12 @@ export type Database = {
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
+      }
+      division_member_servers: {
+        Args: { _division: string; _user: string }
+        Returns: {
+          server_key: string
+        }[]
       }
       email_queue_dispatch: {
         Args: Record<PropertyKey, never>
@@ -4565,6 +4581,10 @@ export type Database = {
           votes: number
         }[]
       }
+      patch_division_settings: {
+        Args: { _division: string; _patch: Json }
+        Returns: Json
+      }
       persist_server_results: {
         Args: {
           _division: string
@@ -4585,6 +4605,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      raise_briefing_hand: {
+        Args: { _division: string; _server: string }
+        Returns: undefined
+      }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {
@@ -4597,6 +4621,7 @@ export type Database = {
         Args: { _car_class: string; _league_id: string }
         Returns: undefined
       }
+      recalculate_league_results: { Args: { _league: string }; Returns: number }
       recompute_all_elo: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -4634,6 +4659,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      replace_joiner_results: {
+        Args: { _division: string; _rows: Json; _user?: string }
+        Returns: undefined
+      }
       result_server_key: { Args: { _row: Json; _setup: Json }; Returns: string }
       rule_server_protest: {
         Args: {
@@ -4645,6 +4674,10 @@ export type Database = {
           _targets: string[]
         }
         Returns: undefined
+      }
+      save_result_import: {
+        Args: { _division: string; _import: Json; _key: string }
+        Returns: Json
       }
       save_server_results: {
         Args: {

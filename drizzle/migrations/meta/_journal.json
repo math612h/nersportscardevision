@@ -295,6 +295,55 @@
       "when": 1796593062201,
       "tag": "0041_atomic_server_rulings",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796593222087,
+      "tag": "0042_preserve_server_result_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796593243092,
+      "tag": "0043_atomic_server_joiner_points",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796593274172,
+      "tag": "0044_joiner_result_match_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796593526761,
+      "tag": "0045_protest_participant_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796593675233,
+      "tag": "0046_server_lobby_and_briefing_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796593761864,
+      "tag": "0047_server_briefing_hands",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796593862185,
+      "tag": "0048_server_safe_settings_updates",
+      "breakpoints": true
     }
   ]
 }

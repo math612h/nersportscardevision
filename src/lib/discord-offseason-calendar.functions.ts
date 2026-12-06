@@ -1,3 +1,4 @@
+import { parseServerSetup, serverSchedule } from "./league-servers";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getTrackImageFile } from "@/lib/tracks";
@@ -45,7 +46,7 @@ export const postOffseasonCalendar = createServerFn({ method: "POST" })
 
     const { data: league, error: lerr } = await supabaseAdmin
       .from("leagues")
-      .select("id,name")
+      .select("id,name,server_setup")
       .eq("id", data.leagueId)
       .maybeSingle();
     if (lerr) throw lerr;
@@ -53,7 +54,7 @@ export const postOffseasonCalendar = createServerFn({ method: "POST" })
 
     const { data: divisions, error: derr } = await supabaseAdmin
       .from("divisions")
-      .select("id,name,track,layout,race_date")
+      .select("id,name,track,layout,race_date,am_race_date")
       .eq("league_id", league.id)
       .order("race_date", { ascending: true, nullsFirst: false });
     if (derr) throw derr;
@@ -81,7 +82,7 @@ export const postOffseasonCalendar = createServerFn({ method: "POST" })
       const trackLine = [d.track, d.layout].filter(Boolean).join(" · ");
       const descLines = [
         trackLine ? `📍 ${trackLine}` : null,
-        unix ? `🕘 <t:${unix}:F> (<t:${unix}:R>)` : null,
+        ...serverSchedule(parseServerSetup(league.server_setup), d).map(slot => slot.date ? `🕘 **${slot.name}**: <t:${Math.floor(Date.parse(slot.date)/1000)}:F> (<t:${Math.floor(Date.parse(slot.date)/1000)}:R>)` : `🕘 ${slot.name}: dato afventer`),
       ].filter(Boolean);
       return {
         title: d.name,

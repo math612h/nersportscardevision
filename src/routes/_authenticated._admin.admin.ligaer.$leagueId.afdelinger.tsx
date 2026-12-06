@@ -361,10 +361,12 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
     // Ensure stale lobby fields aren't kept in settings
     delete (newSettings as any).lobby_code;
     delete (newSettings as any).lobby_password;
-    const updatePayload: any = { settings: newSettings, track: editTrack.name, layout: editLayout, protest_open_delay_hours: protestDelay === "" ? null : Number(protestDelay), protest_window_hours: protestDuration === "" ? null : Number(protestDuration) };
+    const updatePayload: any = { track: editTrack.name, layout: editLayout, protest_open_delay_hours: protestDelay === "" ? null : Number(protestDelay), protest_window_hours: protestDuration === "" ? null : Number(protestDuration) };
     if (raceDate) updatePayload.race_date = new Date(raceDate).toISOString();
     else updatePayload.race_date = null;
     updatePayload.am_race_date = amRaceDate ? new Date(amRaceDate).toISOString() : null;
+    const { error: settingsError } = await supabase.rpc("patch_division_settings", { _division: division.id, _patch: { temperature, completed, event_settings: eventSettings } });
+    if (settingsError) return toast.error(settingsError.message);
     const { error } = await supabase.from("divisions").update(updatePayload).eq("id", division.id);
     if (error) return toast.error(error.message);
 
