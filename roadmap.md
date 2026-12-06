@@ -1,11 +1,13 @@
 # Roadmap
 ## Samlet serveropdeling og protester
-- [ ] Justerbare protestvinduer pr. afdeling og server, atomisk indsendelse og adgangskontrol
-- [ ] Servernavne/filtre i stewards-panelet og Discord-tags
-- [ ] Sikre resultater og kendelser ved separate uploads
-- [ ] Serverkorrekte DNS/tiltrædelsespoint/team-point, reserver og deltagerlister
-- [ ] Kalender/beskeder/briefing og fælles datoer
-- [ ] Regressionstests, databasekontrol og previewkontrol
+- [x] Justerbare protestvinduer pr. afdeling og server, atomisk indsendelse og adgangskontrol
+- [x] Servernavne/filtre i stewards-panelet og Discord-tags
+- [x] Sikre resultater, imports og kendelser ved separate uploads
+- [x] Serverkorrekte DNS/tiltrædelsespoint/team-point, reserver og deltagerlister
+- [x] Kalender/beskeder, adskilte briefingrum og serverafgrænset lobby/practice-adgang
+- [x] Regressionstests og kontrol af de nye felter/rettigheder i Lovable Cloud
+- [ ] Browserkontrol af de ændrede sider — blokeret: lokal preview returnerer ingen HTML, også efter genstart
+- [ ] Live-prøve af Discord-tags og lyd i begge briefingrum — kræver en kontrolleret testsession; ingen rigtige beskeder eller briefingændringer sendt i denne omgang
 
 ## Egne servernavne
 - [x] Erstat hardcodede Pro/Am-mærker med ligaens gemte servernavne på liga-, afdelings-, forside- og resultatvisning

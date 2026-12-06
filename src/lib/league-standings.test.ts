@@ -43,3 +43,14 @@ describe("strafpoint og drop-runde", () => {
     expect(r!.pointPenalty).toBe(4);
   });
 });
+
+
+describe("drop-runder ved forskellige serveruger",()=>{
+  it("dropper ikke en senere servers eneste resultat fordi en anden server har kørt to runder",()=>{
+    const first=res("a","Anna",1,25);
+    const later={...res("b","Bo",2,20),driver_category:"Am"};
+    const rows=aggregateStandings([div("d1",[first,later]),div("d2",[res("a","Anna",1,20)])],[],1);
+    expect(rows.find(r=>r.user_id==="b")?.total).toBe(20);
+    expect(rows.find(r=>r.user_id==="a")?.total).toBe(25);
+  });
+});

@@ -19,3 +19,7 @@
 - Membership orders are server-priced snapshots, settled only against verified Stripe sessions and intents; enrollment triggers enforce Live account-scoped paid periods even for service-role/Discord paths, so test payments never grant production enrollment.
 - Membership receipts use the existing balance-transaction/evidence pipeline with verified linked orders and approved membership account mapping; checkout activation is separate from finance/tax approvals and remains explicitly opt-in.
 - Per-server race times: `divisions.race_date` is server 1, `am_race_date` server 2; class→server mapping and names come from `leagues.server_setup` via `src/lib/league-servers.ts`, so countdowns, lobby info and calendars agree on each driver's own start.
+
+- Protest submission uses `submit_server_protest` atomically; SQL guards enforce participation, server/window and tickets, while `protest-window.ts` mirrors timing and safe Discord mention formatting.
+- All race-result mutations go through locked `save_server_results`/`rule_server_protest`; their service-only `persist_server_results` writer keeps server snapshots, rulings and ledger rows together. Use `replace_joiner_results` for joiner-only patches, `save_result_import` for import metadata and `patch_division_settings` for configuration, never overwrite a cached full settings object.
+- Briefing rooms use `briefing-room.ts` with division + server identity; token and raised-hand access is checked by `briefing_access`, and lobby/practice credentials use active per-server membership and each server's time window.

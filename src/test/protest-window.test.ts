@@ -1,3 +1,4 @@
+import { briefingRoomName } from "@/lib/briefing-room";
 import { describe,it,expect } from 'vitest';
 import { protestWindow, discordParty } from '@/lib/protest-window';
 import { parseServerSetup, raceDateForResult, serverSchedule } from '@/lib/league-servers';
@@ -42,4 +43,9 @@ describe('server-specific season rules',()=>{
   const result=computeTeamRacePoints({results:rows,teams,pointsPerPosition:[25,20],raceDate:d.race_date,raceDateForRow:r=>raceDateForResult(setup,d,r)});
   expect(result.get('LMGT3')?.[0]?.points).toBe(30);
  });
+ it('uses separate audio/chat rooms for the two servers',()=>{
+  expect(briefingRoomName('d','server1')).toBe('briefing-d-server1');
+  expect(briefingRoomName('d','server2')).toBe('briefing-d-server2');
+ });
+
 });

@@ -14,19 +14,27 @@ beforeAll(async()=>{
  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;
  CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql AS $$ SELECT current_setting('test.role',true) $$;
  CREATE TYPE public.verdict_outcome AS ENUM ('no_penalty','warning','time_penalty','point_penalty','disqualified');
- CREATE TABLE public.profiles(id uuid PRIMARY KEY);
+ CREATE TABLE public.profiles(id uuid PRIMARY KEY,approved boolean DEFAULT true);
  CREATE TABLE public.user_roles(user_id uuid,role text);
  CREATE FUNCTION private.has_role(uid uuid,r text) RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=uid AND role=r) $$;
- CREATE TABLE public.leagues(id uuid PRIMARY KEY,server_setup jsonb DEFAULT '{}',published boolean DEFAULT true,protest_tickets_per_season integer DEFAULT 3,points_system jsonb DEFAULT '{"points_per_position":[25,20,16],"min_finish_percent":70}');
+ CREATE TABLE public.leagues(id uuid PRIMARY KEY,class_configs jsonb DEFAULT '[]',server_setup jsonb DEFAULT '{}',published boolean DEFAULT true,protest_tickets_per_season integer DEFAULT 3,points_system jsonb DEFAULT '{"points_per_position":[25,20,16],"min_finish_percent":70}');
  CREATE TABLE public.divisions(id uuid PRIMARY KEY,league_id uuid,name text,track text DEFAULT 'Spa',layout text,race_date timestamptz,am_race_date timestamptz,settings jsonb DEFAULT '{}');
  CREATE TABLE public.entries(id uuid DEFAULT gen_random_uuid(),league_id uuid,division_id uuid,user_id uuid,driver_name text,car_class text,driver_category text,waitlist boolean DEFAULT false,created_at timestamptz DEFAULT now()-interval '30 days',withdrawn_at timestamptz);
  CREATE TABLE public.division_absences(division_id uuid,user_id uuid);
  CREATE TABLE public.protests(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),division_id uuid,submitted_by uuid,description text,lap_number integer,corner text,video_url text,involved_drivers text,status text DEFAULT 'open',created_at timestamptz DEFAULT now(),verdict_outcome text,verdict_details jsonb,verdict_reason text,ruled_by uuid,ruled_at timestamptz);
+ CREATE FUNCTION public.is_steward(uid uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT private.has_role(uid,'steward') $$;
+ CREATE TABLE public.league_team_entries(id uuid PRIMARY KEY,league_id uuid,car_class text,status text);
+ CREATE TABLE public.league_team_lineup(league_team_entry_id uuid,user_id uuid,status text,effective_from timestamptz,effective_until timestamptz);
+ CREATE TABLE public.division_lobbies(division_id uuid,server_name text,lobby_code text,lobby_password text,am_server_name text,am_lobby_code text,am_lobby_password text);
+ CREATE TABLE public.division_practice_sessions(id uuid DEFAULT gen_random_uuid(),division_id uuid,starts_at timestamptz,lobby_code text,lobby_password text);
+ CREATE TABLE public.briefing_raised_hands(division_id uuid,user_id uuid,raised_at timestamptz DEFAULT now(),PRIMARY KEY(division_id,user_id));
+ CREATE POLICY "Users can raise their own hand" ON public.briefing_raised_hands FOR INSERT TO authenticated WITH CHECK(auth.uid()=user_id);
+ CREATE POLICY "Division participants and admins view raised hands" ON public.briefing_raised_hands FOR SELECT USING(true);
  CREATE TABLE public.protest_involved(id uuid DEFAULT gen_random_uuid(),protest_id uuid REFERENCES public.protests(id) ON DELETE CASCADE,user_id uuid,driver_name text,response text);
  CREATE TABLE public.league_results(id uuid DEFAULT gen_random_uuid(),user_id uuid,league_id uuid,division_id uuid,round integer,track text,layout text,car_class text,position integer,points numeric,session_type text,laps integer,time_penalty_ms integer,points_penalty numeric,dsq boolean,status text,best_lap_ms integer,car_model text,position_penalty integer);
  `);
- for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings','0042_preserve_server_result_metadata','0043_atomic_server_joiner_points','0044_joiner_result_match_scope','0045_protest_participant_integrity']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
- await db.query('INSERT INTO public.profiles VALUES ($1),($2),($3)',[A,B,C]);
+ for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings','0042_preserve_server_result_metadata','0043_atomic_server_joiner_points','0044_joiner_result_match_scope','0045_protest_participant_integrity','0046_server_lobby_and_briefing_access','0047_server_briefing_hands','0048_server_safe_settings_updates']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
+ await db.query('INSERT INTO public.profiles(id) VALUES ($1),($2),($3)',[A,B,C]);
  await db.query("INSERT INTO public.user_roles VALUES ($1,'admin'),($2,'steward')",[A,B]);
  await db.query("INSERT INTO public.leagues(id,server_setup) VALUES ($1,$2::jsonb)",[L,JSON.stringify({server1_name:'1. Div',server2_name:'2 + 3. Div',server2_classes:['LMGT3|Am']})]);
  await db.query("INSERT INTO public.divisions(id,league_id,name,race_date,am_race_date) VALUES ($1,$2,'R1',now()-interval '2 hours',now()+interval '7 days')",[D,L]);
@@ -117,7 +125,7 @@ describe('server protest SQL and atomic results',()=>{
  });
  it('waitlist-only drivers cannot protest; accepted reserves before start can',async()=>{
   const reserve='00000000-0000-4000-8000-000000000004';
-  await db.query('INSERT INTO public.profiles VALUES ($1)',[reserve]);
+  await db.query('INSERT INTO public.profiles(id) VALUES ($1)',[reserve]);
   await db.query("INSERT INTO public.entries(league_id,user_id,driver_name,car_class,driver_category,waitlist) VALUES($1,$2,'Reserve','LMP2','Open',true)",[L,reserve]);
   await caller(reserve); expect(await scalar('SELECT public.protest_context($1)',[D])).toEqual([]);
   await db.query("INSERT INTO public.entries(league_id,division_id,user_id,driver_name,car_class,driver_category,waitlist) VALUES($1,$2,$3,'Reserve','LMP2','Open',false)",[L,D,reserve]);
@@ -129,6 +137,46 @@ describe('server protest SQL and atomic results',()=>{
   await caller(C); const ctx=await scalar('SELECT public.protest_context($1)',[D]) as any[];
   expect(ctx.map(c=>c.server_key)).toEqual(['server2']);
   await caller(A);
+ });
+
+ it('only grants a driver their server lobby and keeps both visible for admins',async()=>{
+  await db.query('UPDATE public.leagues SET server_setup=$1::jsonb WHERE id=$2',[JSON.stringify({server1_name:'1. Div',server2_name:'2 + 3. Div',server2_classes:['LMGT3|Am']}),L]);
+  await db.query("INSERT INTO public.division_lobbies VALUES($1,'Lobby 1','code1','pass1','Lobby 2','code2','pass2')",[D]);
+  await db.query("UPDATE public.divisions SET am_race_date=now()+interval '1 hour' WHERE id=$1",[D]);
+  await caller(C);
+  const lobby=await db.query<any>('SELECT * FROM public.get_division_lobby($1)',[D]);
+  expect(lobby.rows[0].lobby_code).toBeNull(); expect(lobby.rows[0].am_lobby_code).toBe('code2');
+  await caller(A); const staff=await db.query<any>('SELECT * FROM public.get_division_lobby($1)',[D]);
+  expect(staff.rows[0].lobby_code).toBe('code1'); expect(staff.rows[0].am_lobby_code).toBe('code2');
+ });
+ it('briefing is server-specific and opens 30 minutes before its own start',async()=>{
+  await caller(C);
+  expect((await scalar("SELECT public.briefing_access($1,'server2')",[D]) as any).allowed).toBe(false);
+  await db.query("UPDATE public.divisions SET am_race_date=now()+interval '10 minutes' WHERE id=$1",[D]);
+  const own=await scalar("SELECT public.briefing_access($1,'server2')",[D]) as any;
+  expect(own.allowed).toBe(true); expect(own.server_name).toBe('2 + 3. Div');
+  expect((await scalar("SELECT public.briefing_access($1,'server1')",[D]) as any).allowed).toBe(false);
+  await expect(db.query("SELECT public.raise_briefing_hand($1,'server1')",[D])).rejects.toThrow('ikke adgang');
+  await db.query("SELECT public.raise_briefing_hand($1,'server2')",[D]);
+  expect(await scalar('SELECT server_key FROM public.briefing_raised_hands WHERE user_id=$1',[C])).toBe('server2');
+  await caller(A);
+ });
+ it('practice credentials are limited to own/shared sessions and current membership',async()=>{
+  await db.query("INSERT INTO public.division_practice_sessions(division_id,starts_at,lobby_code,server_key) VALUES($1,now(),'p1','server1'),($1,now(),'p2','server2'),($1,now(),'shared',NULL)",[D]);
+  await caller(C); const own=await db.query<any>('SELECT * FROM public.get_division_practice_credentials($1)',[D]);
+  expect(own.rows.map(r=>r.lobby_code).sort()).toEqual(['p2','shared']);
+  await db.query('UPDATE public.entries SET withdrawn_at=now() WHERE user_id=$1',[C]);
+  expect((await db.query('SELECT * FROM public.get_division_lobby($1)',[D])).rows).toHaveLength(0);
+  expect((await db.query('SELECT * FROM public.get_division_practice_credentials($1)',[D])).rows).toHaveLength(0);
+  await caller(A);
+ });
+ it('imports and configuration patches never overwrite saved race rows',async()=>{
+  const before=await scalar("SELECT settings->'results' FROM public.divisions WHERE id=$1",[D]);
+  await db.query("SELECT public.save_result_import($1,'pro_race',$2::jsonb)",[D,JSON.stringify({fileName:'race.xml',unmatched:[]})]);
+  await db.query("SELECT public.patch_division_settings($1,'{\"temperature\":22,\"results_published\":true}')",[D]);
+  expect(await scalar("SELECT settings->'results' FROM public.divisions WHERE id=$1",[D])).toEqual(before);
+  await expect(db.query("SELECT public.patch_division_settings($1,'{\"results\":[]}')",[D])).rejects.toThrow('Ugyldige');
+  await caller(C); await expect(db.query("SELECT public.save_result_import($1,'pro_race','{}')",[D])).rejects.toThrow('Kun admins'); await caller(A);
  });
 
 });
