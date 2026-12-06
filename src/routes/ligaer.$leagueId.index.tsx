@@ -597,7 +597,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
                       </div>
                       {(lobby?.server_name || lobby?.lobby_code || lobby?.lobby_password) && (
                         <div className="space-y-0.5">
-                          <Badge className="mb-0.5 text-[10px]">PRO SERVER</Badge>
+                          <Badge className="mb-0.5 text-[10px]">{serverName(serverSetup, "server1")}</Badge>
                           {lobby?.server_name && (
                             <div className="flex justify-between gap-2">
                               <span className="text-muted-foreground">Server navn</span>
@@ -620,7 +620,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
                       )}
                       {(lobby?.am_server_name || lobby?.am_lobby_code || lobby?.am_lobby_password) && (
                         <div className="space-y-0.5">
-                          <Badge variant="secondary" className="mb-0.5 text-[10px]">AM SERVER</Badge>
+                          <Badge variant="secondary" className="mb-0.5 text-[10px]">{serverName(serverSetup, "server2")}</Badge>
                           {lobby?.am_server_name && (
                             <div className="flex justify-between gap-2">
                               <span className="text-muted-foreground">Server navn</span>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseServerSetup, serverForClass, raceDateFor, lastStart } from "@/lib/league-servers";
+import { parseServerSetup, serverForClass, serverName, raceDateFor, lastStart } from "@/lib/league-servers";
 
 describe("league servers", () => {
   const setup = parseServerSetup({ server1_name: "Tirsdag 1", server2_name: "Tirsdag 2", server2_classes: ["LMGT3|Am"] });
@@ -19,5 +19,10 @@ describe("league servers", () => {
   });
   it("defaults names", () => {
     expect(parseServerSetup(null).server1_name).toBe("Pro-serveren");
+  });
+  it("returns the league's own server names", () => {
+    const custom = parseServerSetup({ server1_name: "1. Div", server2_name: "2 + 3. Div" });
+    expect(serverName(custom, "server1")).toBe("1. Div");
+    expect(serverName(custom, "server2")).toBe("2 + 3. Div");
   });
 });

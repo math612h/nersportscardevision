@@ -19,6 +19,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import type { ClassConfig } from "@/lib/tracks";
 import { classDisplayName } from "@/lib/class-display";
+import { parseServerSetup, serverName, type ServerSetup } from "@/lib/league-servers";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { parseLmuRaceFile, normalizeCarClass, findBestNameMatch } from "@/lib/lmu-parser";
 import { deleteLeagueRaceResults, setResultsConfirmed, setResultsPublished, recalcLeaguePoints, enforceLeagueDnsLimit, ensureLeagueJoinerPoints } from "@/lib/league-results.functions";
@@ -69,7 +70,6 @@ function PostStandingsButton({ leagueId }: { leagueId: string }) {
 type SessionKind = "race" | "qualifying";
 
 type ServerKind = "pro" | "am";
-const SERVER_LABEL: Record<ServerKind, string> = { pro: "PRO-server", am: "AM-server" };
 
 type DraftRow = {
   entry_id: string;
@@ -181,6 +181,7 @@ function AdminStandings() {
 
   const division = divisions?.find((d: any) => d.id === divisionId);
   const configs: ClassConfig[] = Array.isArray((league as any)?.class_configs) ? (league as any).class_configs : [];
+  const serverSetup = parseServerSetup((league as any)?.server_setup);
   const leaguePoints: number[] = (() => {
     const arr = (league as any)?.points_system?.points_per_position;
     return Array.isArray(arr) && arr.length > 0 ? arr.map((n: any) => Number(n) || 0) : DEFAULT_POINTS_TABLE;
@@ -232,6 +233,7 @@ function AdminStandings() {
           entries={entries.filter((e) => e.car_number != null && !e.division_id)}
           reserveEntries={entries.filter((e) => e.car_number != null && e.division_id === division.id && !e.withdrawn_at)}
           configs={configs}
+          serverSetup={serverSetup}
           pointsTable={leaguePoints}
           minFinishPercent={minFinishPercent}
           onSaved={() => {
@@ -252,6 +254,7 @@ function DivisionEditor({
   entries,
   reserveEntries,
   configs,
+  serverSetup,
   pointsTable,
   minFinishPercent,
   onSaved,
@@ -261,6 +264,7 @@ function DivisionEditor({
   entries: EntryRec[];
   reserveEntries: EntryRec[];
   configs: ClassConfig[];
+  serverSetup: ServerSetup;
   pointsTable: number[];
   minFinishPercent: number;
   onSaved: () => void;
@@ -400,6 +404,10 @@ function DivisionEditor({
   const publishResults = useServerFn(setResultsPublished);
   const recalcPoints = useServerFn(recalcLeaguePoints);
   const [recalcing, setRecalcing] = useState(false);
+  const serverLabels: Record<ServerKind, string> = {
+    pro: serverName(serverSetup, "server1"),
+    am: serverName(serverSetup, "server2"),
+  };
 
   useEffect(() => {
     setRows(buildInitial());
@@ -643,7 +651,7 @@ function DivisionEditor({
     // kan genåbnes uden at uploade filen igen.
     void persistImport(parsedRace, kind, server, fileName, stillUnmatched);
     setImportedFiles((prev) => ({ ...prev, [server]: { fileName, matched } }));
-    toast.success(`${SERVER_LABEL[server]}: importerede ${matched} kørere (${kind === "race" ? "race" : "quali"}).${lbInserted ? ` ${lbInserted} tider på leaderboard.` : ""}`);
+    toast.success(`${serverLabels[server]}: importerede ${matched} kørere (${kind === "race" ? "race" : "quali"}).${lbInserted ? ` ${lbInserted} tider på leaderboard.` : ""}`);
     if (missing.length > 0) toast.warning(`${missing.length} ikke matchet: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? "…" : ""}`);
     if (noLmu.length > 0) toast.message(`${noLmu.length} på grid mangler LMU-navn.`);
   };
@@ -1043,7 +1051,7 @@ function DivisionEditor({
                 {(["pro", "am"] as ServerKind[]).map((sv) =>
                   importedFiles[sv] ? (
                     <span key={sv} className="mr-3">
-                      {SERVER_LABEL[sv]}: <span className="font-mono">{importedFiles[sv]!.fileName}</span> ({importedFiles[sv]!.matched} matchet)
+                      {serverLabels[sv]}: <span className="font-mono">{importedFiles[sv]!.fileName}</span> ({importedFiles[sv]!.matched} matchet)
                     </span>
                   ) : null,
                 )}
@@ -1147,10 +1155,10 @@ function DivisionEditor({
               }}
             />
             <Button type="button" variant="outline" onClick={() => proInputRef.current?.click()} className="gap-2">
-              <Upload className="h-4 w-4" /> {session === "race" ? "Race-fil" : "Quali-fil"} · PRO-server
+              <Upload className="h-4 w-4" /> {session === "race" ? "Race-fil" : "Quali-fil"} · {serverLabels.pro}
             </Button>
             <Button type="button" variant="outline" onClick={() => amInputRef.current?.click()} className="gap-2">
-              <Upload className="h-4 w-4" /> {session === "race" ? "Race-fil" : "Quali-fil"} · AM-server
+              <Upload className="h-4 w-4" /> {session === "race" ? "Race-fil" : "Quali-fil"} · {serverLabels.am}
             </Button>
             <Button
               type="button"

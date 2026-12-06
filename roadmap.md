@@ -1,9 +1,12 @@
 # Roadmap – Bogføringsmodul
+## Egne servernavne
+- [x] Erstat hardcodede Pro/Am-mærker med ligaens gemte servernavne på liga-, afdelings-, forside- og resultatvisning
+- [x] Kør tests og typekontrol
+- [ ] Browserkontrol af liga-preview og servernavne — blokeret: lokal preview-server svarer ikke på HTML-sider efter genstart
 ## Ligaopsætning og admin-preview
 - [x] Navngiv klasser uden at ændre deres tekniske klasse-/kategori-ID'er
 - [x] Giv admins en Preview-knap og adgang til alle undersider for kladder; hold kladder lukkede for andre
 - [x] Test klassenavne/adgang og typekontrollér flowet
-- [ ] Browserkontrol — blokeret: lokal preview-server accepterer forbindelser, men svarer ikke på HTML-sider efter genstart
 ## Membership-gated leagues
 - [x] Persist league checkbox and enforce membership across enrollment paths
 - [x] Authenticated one-time checkout, verified paid-webhook settlement/refunds, isolated entitlements

@@ -491,7 +491,7 @@ function DivisionDetail() {
             <CardContent className="space-y-4 text-sm">
               {hasPro && (
                 <div className="space-y-2">
-                  {(hasAm || splitDates) && <p className="text-xs font-semibold uppercase tracking-wide text-primary">{serverSetup.server1_name}{myServer === "server1" ? " · dit løb" : ""}</p>}
+                  {(hasAm || splitDates) && <p className="text-xs font-semibold tracking-wide text-primary">{serverSetup.server1_name}{myServer === "server1" ? " · dit løb" : ""}</p>}
                   {lobby?.server_name && row("Server navn", lobby.server_name)}
                   {lobby?.lobby_code && row("Lobby code", lobby.lobby_code)}
                   {lobby?.lobby_password && row("Password", lobby.lobby_password)}
@@ -499,7 +499,7 @@ function DivisionDetail() {
               )}
               {hasAm && (
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">{serverSetup.server2_name}{myServer === "server2" ? " · dit løb" : ""}</p>
+                  <p className="text-xs font-semibold tracking-wide text-primary">{serverSetup.server2_name}{myServer === "server2" ? " · dit løb" : ""}</p>
                   {lobby?.am_server_name && row("Server navn", lobby.am_server_name)}
                   {lobby?.am_lobby_code && row("Lobby code", lobby.am_lobby_code)}
                   {lobby?.am_lobby_password && row("Password", lobby.am_lobby_password)}

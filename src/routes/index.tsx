@@ -951,6 +951,7 @@ function RaceDaySection({ next }: { next: any }) {
   const briefingOpenMin =
     ((next.settings as any)?.event_settings?.briefing_open_minutes_before as number | undefined) ?? 30;
   const showBriefing = !!user && (next.leagues as any)?.briefing_required !== false;
+  const setup = parseServerSetup(next.leagues?.server_setup);
 
   const hasPro = !!(lobby?.lobby_code || lobby?.lobby_password || lobby?.server_name);
   const hasAm = !!(lobby?.am_lobby_code || lobby?.am_lobby_password || lobby?.am_server_name);
@@ -1050,7 +1051,7 @@ function RaceDaySection({ next }: { next: any }) {
               {hasPro && (
                 <div className="space-y-1.5">
                   {hasAm && (
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Pro Server</p>
+                    <p className="text-[10px] font-semibold tracking-wide text-primary">{serverName(setup, "server1")}</p>
                   )}
                   {lobby?.server_name && lobbyRow("Server navn", lobby.server_name)}
                   {lobby?.lobby_code && lobbyRow("Lobby code", lobby.lobby_code)}
@@ -1059,7 +1060,7 @@ function RaceDaySection({ next }: { next: any }) {
               )}
               {hasAm && (
                 <div className="space-y-1.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Am Server</p>
+                  <p className="text-[10px] font-semibold tracking-wide text-primary">{serverName(setup, "server2")}</p>
                   {lobby?.am_server_name && lobbyRow("Server navn", lobby.am_server_name)}
                   {lobby?.am_lobby_code && lobbyRow("Lobby code", lobby.am_lobby_code)}
                   {lobby?.am_lobby_password && lobbyRow("Password", lobby.am_lobby_password)}
