@@ -827,6 +827,7 @@ export type Database = {
       }
       divisions: {
         Row: {
+          am_race_date: string | null
           car_class: string | null
           created_at: string
           driver_category: string | null
@@ -842,6 +843,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          am_race_date?: string | null
           car_class?: string | null
           created_at?: string
           driver_category?: string | null
@@ -856,6 +858,7 @@ export type Database = {
           track?: string | null
         }
         Update: {
+          am_race_date?: string | null
           car_class?: string | null
           created_at?: string
           driver_category?: string | null
@@ -2677,6 +2680,7 @@ export type Database = {
           protest_tickets_per_season: number
           published: boolean
           separate_division_standings: boolean
+          server_setup: Json | null
           signup_open_notified_at: string | null
           signup_opens_at: string | null
           sort_order: number
@@ -2709,6 +2713,7 @@ export type Database = {
           protest_tickets_per_season?: number
           published?: boolean
           separate_division_standings?: boolean
+          server_setup?: Json | null
           signup_open_notified_at?: string | null
           signup_opens_at?: string | null
           sort_order?: number
@@ -2740,6 +2745,7 @@ export type Database = {
           protest_tickets_per_season?: number
           published?: boolean
           separate_division_standings?: boolean
+          server_setup?: Json | null
           signup_open_notified_at?: string | null
           signup_opens_at?: string | null
           sort_order?: number

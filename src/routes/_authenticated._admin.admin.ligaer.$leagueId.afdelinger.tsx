@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Badge } from "@/components/ui/badge";
 import { PracticeSessionsAdmin } from "@/components/PracticeSessionsAdmin";
 import { ResultsStatusBadge } from "@/components/ResultsStatusBadge";
+import { parseServerSetup, type ServerSetup } from "@/lib/league-servers";
 
 export const Route = createFileRoute("/_authenticated/_admin/admin/ligaer/$leagueId/afdelinger")({
   component: AdminDivisions,
@@ -65,7 +66,7 @@ function AdminDivisions() {
             </div>
           )}
         </div>
-        {league && <DivisionDialog leagueId={leagueId} carClass={league.car_class} category={league.driver_category} onDone={() => qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] })} />}
+        {league && <DivisionDialog setup={parseServerSetup((league as any)?.server_setup)} leagueId={leagueId} carClass={league.car_class} category={league.driver_category} onDone={() => qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] })} />}
       </div>
 
       {divisions?.length === 0 && <p className="text-muted-foreground">Ingen afdelinger endnu.</p>}
@@ -84,7 +85,7 @@ function AdminDivisions() {
                   </CardTitle>
                   <div className="flex gap-1">
                     <ReplayFileButton divisionId={d.id} />
-                    <EditDivisionDialog division={d} onDone={() => qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] })} />
+                    <EditDivisionDialog setup={parseServerSetup((league as any)?.server_setup)} division={d} onDone={() => qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] })} />
                     <Button variant="ghost" size="sm" onClick={() => { if (confirm("Slet afdeling?")) del.mutate(d.id); }}><Trash2 className="h-4 w-4" /></Button>
                   </div>
                 </div>
@@ -92,7 +93,8 @@ function AdminDivisions() {
               <CardContent className="space-y-2 text-sm">
                 <div className="flex flex-wrap gap-2">
                   {d.track && <Badge variant="outline">{d.track}{d.layout ? ` · ${d.layout}` : ""}</Badge>}
-                  {d.race_date && <Badge variant="outline">{format(new Date(d.race_date), "dd MMM yyyy HH:mm")}</Badge>}
+                  {d.race_date && <Badge variant="outline">{d.am_race_date ? `${parseServerSetup((league as any)?.server_setup).server1_name}: ` : ""}{format(new Date(d.race_date), "dd MMM yyyy HH:mm")}</Badge>}
+                  {d.am_race_date && <Badge variant="outline">{parseServerSetup((league as any)?.server_setup).server2_name}: {format(new Date(d.am_race_date), "dd MMM yyyy HH:mm")}</Badge>}
                   {d.settings?.temperature != null && <Badge variant="outline">{d.settings.temperature}°C</Badge>}
                 </div>
                 {slots.length > 0 && (
@@ -119,11 +121,12 @@ function AdminDivisions() {
   );
 }
 
-function DivisionDialog({ leagueId, carClass, category, onDone }: { leagueId: string; carClass: string | null; category: string | null; onDone: () => void }) {
+function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup: ServerSetup; leagueId: string; carClass: string | null; category: string | null; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [trackLayout, setTrackLayout] = useState(`0::${LMU_TRACKS[0].layouts[0]}`);
   const [raceDate, setRaceDate] = useState("");
+  const [amRaceDate, setAmRaceDate] = useState("");
   const [weather, setWeather] = useState<WeatherKey[]>(Array(WEATHER_SLOT_COUNT).fill("sunny"));
   const [temperature, setTemperature] = useState<number>(22);
   const [lobbyCode, setLobbyCode] = useState("");
@@ -147,6 +150,7 @@ function DivisionDialog({ leagueId, carClass, category, onDone }: { leagueId: st
       car_class: carClass, driver_category: category,
       track: track.name, layout,
       race_date: raceDate ? new Date(raceDate).toISOString() : null,
+      am_race_date: amRaceDate ? new Date(amRaceDate).toISOString() : null,
       settings: {
         weather,
         temperature,
@@ -167,7 +171,7 @@ function DivisionDialog({ leagueId, carClass, category, onDone }: { leagueId: st
       if (lErr) return toast.error(`Afdeling oprettet, men lobby fejlede: ${lErr.message}`);
     }
     toast.success("Afdeling oprettet");
-    setOpen(false); setName(""); setRaceDate("");
+    setOpen(false); setName(""); setRaceDate(""); setAmRaceDate("");
     setWeather(Array(WEATHER_SLOT_COUNT).fill("sunny"));
     setTemperature(22);
     setLobbyCode(""); setLobbyPassword(""); setServerName("");
@@ -199,14 +203,15 @@ function DivisionDialog({ leagueId, carClass, category, onDone }: { leagueId: st
               </SelectContent>
             </Select>
           </div>
-          <div><Label>Dato & tid</Label><Input type="datetime-local" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} /></div>
+          <p className="text-xs text-muted-foreground">Datoer sættes pr. server nedenfor.</p>
           <div>
             <Label>Temperatur (°C)</Label>
             <Input type="number" min={-20} max={50} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
             <p className="mt-1 text-xs text-muted-foreground">Lufttemperatur for løbet.</p>
           </div>
           <div className="rounded-md border border-border p-3 space-y-3">
-            <p className="text-sm font-semibold">Pro Server</p>
+            <p className="text-sm font-semibold">{setup.server1_name}</p>
+            <div><Label>Løbsdato & tid · {setup.server1_name}</Label><Input type="datetime-local" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Lobby code</Label>
@@ -223,7 +228,8 @@ function DivisionDialog({ leagueId, carClass, category, onDone }: { leagueId: st
             </div>
           </div>
           <div className="rounded-md border border-border p-3 space-y-3">
-            <p className="text-sm font-semibold">Am Server (valgfri)</p>
+            <p className="text-sm font-semibold">{setup.server2_name} (valgfri)</p>
+            <div><Label>Løbsdato & tid · {setup.server2_name}</Label><Input type="datetime-local" value={amRaceDate} onChange={(e) => setAmRaceDate(e.target.value)} /><p className="mt-1 text-xs text-muted-foreground">Tom = samme tidspunkt som {setup.server1_name}.</p></div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Lobby code</Label>
@@ -285,11 +291,12 @@ function toLocalInput(iso: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function EditDivisionDialog({ division, onDone }: { division: any; onDone: () => void }) {
+function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; division: any; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [temperature, setTemperature] = useState<number>(Number(division.settings?.temperature ?? 22));
   const [completed, setCompleted] = useState<boolean>(!!division.settings?.completed);
   const [raceDate, setRaceDate] = useState<string>(toLocalInput(division.race_date ?? null));
+  const [amRaceDate, setAmRaceDate] = useState<string>(toLocalInput(division.am_race_date ?? null));
   const [lobbyCode, setLobbyCode] = useState<string>("");
   const [lobbyPassword, setLobbyPassword] = useState<string>("");
   const [serverName, setServerName] = useState<string>("");
@@ -349,6 +356,7 @@ function EditDivisionDialog({ division, onDone }: { division: any; onDone: () =>
     const updatePayload: any = { settings: newSettings, track: editTrack.name, layout: editLayout };
     if (raceDate) updatePayload.race_date = new Date(raceDate).toISOString();
     else updatePayload.race_date = null;
+    updatePayload.am_race_date = amRaceDate ? new Date(amRaceDate).toISOString() : null;
     const { error } = await supabase.from("divisions").update(updatePayload).eq("id", division.id);
     if (error) return toast.error(error.message);
 
@@ -391,15 +399,12 @@ function EditDivisionDialog({ division, onDone }: { division: any; onDone: () =>
             <p className="mt-1 text-xs text-muted-foreground">Ændrer kun visning fremadrettet — uploadede resultater og point påvirkes ikke.</p>
           </div>
           <div>
-            <Label>Dato & tid</Label>
-            <Input type="datetime-local" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} />
-          </div>
-          <div>
             <Label>Temperatur (°C)</Label>
             <Input type="number" min={-20} max={50} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
           </div>
           <div className="rounded-md border border-border p-3 space-y-3">
-            <p className="text-sm font-semibold">Pro Server</p>
+            <p className="text-sm font-semibold">{setup.server1_name}</p>
+            <div><Label>Løbsdato & tid · {setup.server1_name}</Label><Input type="datetime-local" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Lobby code</Label>
@@ -416,7 +421,8 @@ function EditDivisionDialog({ division, onDone }: { division: any; onDone: () =>
             </div>
           </div>
           <div className="rounded-md border border-border p-3 space-y-3">
-            <p className="text-sm font-semibold">Am Server (valgfri)</p>
+            <p className="text-sm font-semibold">{setup.server2_name} (valgfri)</p>
+            <div><Label>Løbsdato & tid · {setup.server2_name}</Label><Input type="datetime-local" value={amRaceDate} onChange={(e) => setAmRaceDate(e.target.value)} /><p className="mt-1 text-xs text-muted-foreground">Tom = samme tidspunkt som {setup.server1_name}.</p></div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Lobby code</Label>

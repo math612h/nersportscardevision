@@ -1,4 +1,5 @@
 import { createFileRoute, Link, ClientOnly } from "@tanstack/react-router";
+import { parseServerSetup, serverForClass, serverName, raceDateFor, hasSplitDates, type ServerKey } from "@/lib/league-servers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ArrowUpRight, Calendar, CalendarClock, ChevronDown, ChevronUp, EyeOff, ExternalLink, KeyRound, MapPin, MessageCircle, MessageSquare, MessageSquareWarning, MoreHorizontal, Smartphone, Trophy, Users, Video } from "lucide-react";
@@ -740,22 +741,47 @@ function OvertakingWinnerSection() {
 }
 
 function NextEventCard() {
+  const { user: nextUser } = useAuth();
   const { data: next } = useQuery({
-    queryKey: ["home-next-event"],
+    queryKey: ["home-next-event", nextUser?.id ?? "anon"],
     refetchInterval: 5 * 60_000,
     queryFn: async () => {
-      const nowIso = new Date(Date.now() - 6 * 60 * 60_000).toISOString();
+      const cutoff = Date.now() - 6 * 60 * 60_000;
+      const nowIso = new Date(cutoff).toISOString();
       const { data, error } = await supabase
         .from("divisions")
-        .select("id,league_id,name,track,layout,race_date,settings,leagues(name,briefing_required)")
-        .gte("race_date", nowIso)
+        .select("id,league_id,name,track,layout,race_date,am_race_date,settings,leagues(name,briefing_required,server_setup)")
+        .or(`race_date.gte.${nowIso},am_race_date.gte.${nowIso}`)
         .order("race_date", { ascending: true })
-        .limit(10);
+        .limit(20);
       if (error) throw error;
-      const first = (data ?? []).find(
-        (d: any) => !d.settings?.completed && !d.settings?.hidden_from_home,
-      );
-      return first ?? null;
+      const rows = (data ?? []).filter((d: any) => !d.settings?.completed && !d.settings?.hidden_from_home);
+      const leagueIds = Array.from(new Set(rows.map((d: any) => d.league_id)));
+      const myEntries = new Map<string, { car_class: string | null; driver_category: string | null }>();
+      if (nextUser && leagueIds.length) {
+        const { data: ents } = await supabase.from("entries").select("league_id,car_class,driver_category")
+          .eq("user_id", nextUser.id).is("withdrawn_at", null).eq("waitlist", false).in("league_id", leagueIds);
+        (ents ?? []).forEach((e: any) => myEntries.set(e.league_id, e));
+      }
+      // Each division gets the start time that applies to this driver (their class's server).
+      const personal = rows.flatMap((d: any) => {
+        const setup = parseServerSetup(d.leagues?.server_setup);
+        const ent = myEntries.get(d.league_id);
+        const split = hasSplitDates(d);
+        const keys: ServerKey[] = ent ? [serverForClass(setup, ent.car_class, ent.driver_category)] : split ? ["server1", "server2"] : ["server1"];
+        return keys.map((k) => {
+          const other: ServerKey = k === "server1" ? "server2" : "server1";
+          return {
+            ...d,
+            race_date: raceDateFor(d, k),
+            _server: split ? serverName(setup, k) : null,
+            _mine: !!ent && split,
+            _other: split ? { name: serverName(setup, other), date: raceDateFor(d, other) } : null,
+          };
+        });
+      }).filter((d: any) => d.race_date && Date.parse(d.race_date) >= cutoff)
+        .sort((a: any, b: any) => Date.parse(a.race_date) - Date.parse(b.race_date));
+      return personal[0] ?? null;
     },
   });
 
@@ -840,6 +866,11 @@ function NextEventCard() {
               {next.track}{next.layout ? ` · ${next.layout}` : ""}
             </p>
           )}
+          {next._server && (
+            <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+              {next._mine ? "Dit løb · " : ""}{next._server}
+            </p>
+          )}
 
           <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-primary/20 bg-background/40 px-3 py-2">
             <div className="flex items-center gap-3 sm:gap-4">
@@ -853,6 +884,11 @@ function NextEventCard() {
               Se liga <ArrowUpRight className="h-3.5 w-3.5" />
             </span>
           </div>
+          {next._other?.date && (
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              {next._other.name} kører {new Date(next._other.date).toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "short" })} kl. {new Date(next._other.date).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}
+            </p>
+          )}
         </div>
       </Link>
     </section>

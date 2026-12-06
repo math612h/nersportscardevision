@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useParams, useNavigate } from "@tanstack/react-router";
+import { parseServerSetup, serverForClass, serverName, raceDateFor, hasSplitDates, type ServerKey } from "@/lib/league-servers";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowLeft, Calendar, ChevronDown, MapPin, MessageSquareWarning, UserX, UserCheck, Users, KeyRound, Lock, CheckCircle2, Timer, Trophy, Clock } from "lucide-react";
@@ -120,7 +121,7 @@ function DivisionDetail() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("leagues")
-        .select("id,name,class_configs,briefing_required,protest_tickets_per_season,points_system,teams_allowed")
+        .select("id,name,class_configs,briefing_required,protest_tickets_per_season,points_system,teams_allowed,server_setup")
         .eq("id", leagueId)
         .single();
       if (error) throw error;
@@ -327,6 +328,10 @@ function DivisionDetail() {
   const reasonByUser = new Map((absenceReasons ?? []).map((a) => [a.user_id, a.reason]));
   const myAbsence = user ? absenceByUser.get(user.id) : undefined;
   const mySignup = (signups ?? []).find((e) => e.user_id === user?.id);
+  const serverSetup = parseServerSetup((league as any)?.server_setup);
+  const myServer: ServerKey | null = mySignup ? serverForClass(serverSetup, mySignup.car_class, mySignup.driver_category) : null;
+  const myRaceDate = raceDateFor((div ?? {}) as any, myServer ?? "server1");
+  const splitDates = hasSplitDates((div ?? {}) as any);
   const reserveUserIds = new Set((reserveEntries ?? []).map((r) => r.user_id));
 
   const configs: ClassConfig[] = Array.isArray((league as any)?.class_configs) ? (league as any).class_configs : [];
@@ -387,7 +392,7 @@ function DivisionDetail() {
         </div>
         <div className="flex flex-wrap gap-2">
           {div?.track && <Badge variant="outline" className="gap-1"><MapPin className="h-3 w-3" />{div.track}{div.layout ? ` · ${div.layout}` : ""}</Badge>}
-          {div?.race_date && <Badge variant="outline" className="gap-1"><Calendar className="h-3 w-3" />{format(new Date(div.race_date), "dd MMM yyyy HH:mm")}</Badge>}
+          {div?.race_date && !splitDates && <Badge variant="outline" className="gap-1"><Calendar className="h-3 w-3" />{format(new Date(div.race_date), "dd MMM yyyy HH:mm")}</Badge>}
           {(div?.settings as any)?.event_settings?.race_minutes != null && (
             <Badge variant="outline" className="gap-1"><Timer className="h-3 w-3" /> {(div!.settings as any).event_settings.race_minutes} min</Badge>
           )}
@@ -397,12 +402,32 @@ function DivisionDetail() {
         </div>
       </header>
 
+      {splitDates && div && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(["server1", "server2"] as const).map((k) => {
+            const d = raceDateFor(div as any, k);
+            const mine = myServer === k;
+            const classes = configs.filter((c) => serverForClass(serverSetup, c.car_class, c.driver_category) === k).map((c) => `${c.car_class} ${c.driver_category}`);
+            return (
+              <div key={k} className={`rounded-lg border p-3 ${mine ? "border-primary bg-primary/10" : "border-border"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">{serverName(serverSetup, k)}</p>
+                  {mine && <Badge className="shrink-0">Dit løb</Badge>}
+                </div>
+                {classes.length > 0 && <p className="text-xs text-muted-foreground">{classes.join(" · ")}</p>}
+                {d && <p className="mt-1 flex items-center gap-1 text-sm"><Calendar className="h-3 w-3" />{format(new Date(d), "EEEE dd MMM yyyy 'kl.' HH:mm", { locale: da })}</p>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {user && (league as any)?.briefing_required !== false && (
         <ClientOnly fallback={null}>
           <Suspense fallback={null}>
             <DriversBriefing
               divisionId={divisionId}
-              raceDate={(div?.race_date as string | null | undefined) ?? null}
+              raceDate={myRaceDate}
               briefingOpenMinutesBefore={
                 ((div?.settings as any)?.event_settings?.briefing_open_minutes_before as number | undefined) ?? 30
               }
@@ -435,8 +460,9 @@ function DivisionDetail() {
       <EventSettingsCard settings={((div?.settings as any)?.event_settings ?? {}) as EventSettings} />
 
       {(() => {
-        const hasPro = !!(lobby?.lobby_code || lobby?.lobby_password || lobby?.server_name);
-        const hasAm = !!(lobby?.am_lobby_code || lobby?.am_lobby_password || lobby?.am_server_name);
+        const staffView = isAdmin || isSteward;
+        const hasPro = !!(lobby?.lobby_code || lobby?.lobby_password || lobby?.server_name) && (staffView || myServer !== "server2");
+        const hasAm = !!(lobby?.am_lobby_code || lobby?.am_lobby_password || lobby?.am_server_name) && (staffView || myServer !== "server1");
         const hasLobby = hasPro || hasAm;
         if (!user || (!mySignup && !isAdmin && !isSteward)) return null;
         if (!isApproved && !isAdmin && !isSteward) {
@@ -464,7 +490,7 @@ function DivisionDetail() {
             <CardContent className="space-y-4 text-sm">
               {hasPro && (
                 <div className="space-y-2">
-                  {hasAm && <p className="text-xs font-semibold uppercase tracking-wide text-primary">Pro Server</p>}
+                  {(hasAm || splitDates) && <p className="text-xs font-semibold uppercase tracking-wide text-primary">{serverSetup.server1_name}{myServer === "server1" ? " · dit løb" : ""}</p>}
                   {lobby?.server_name && row("Server navn", lobby.server_name)}
                   {lobby?.lobby_code && row("Lobby code", lobby.lobby_code)}
                   {lobby?.lobby_password && row("Password", lobby.lobby_password)}
@@ -472,7 +498,7 @@ function DivisionDetail() {
               )}
               {hasAm && (
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">Am Server</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">{serverSetup.server2_name}{myServer === "server2" ? " · dit løb" : ""}</p>
                   {lobby?.am_server_name && row("Server navn", lobby.am_server_name)}
                   {lobby?.am_lobby_code && row("Lobby code", lobby.am_lobby_code)}
                   {lobby?.am_lobby_password && row("Password", lobby.am_lobby_password)}

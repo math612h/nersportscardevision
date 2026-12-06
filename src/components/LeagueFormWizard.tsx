@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { parseServerSetup, classKey, type ServerSetup } from "@/lib/league-servers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -607,6 +608,7 @@ export function LeagueFormWizard({
   const [standingsChannelId, setStandingsChannelId] = useState<string>((initial as any).standings_channel_id ?? "");
 
   const [cfgs, setCfgs] = useState<ClassConfig[]>(initialCfgs);
+  const [serverSetup, setServerSetup] = useState<ServerSetup>(parseServerSetup((initial as any).server_setup));
 
   const [briefingRequired, setBriefingRequired] = useState<boolean>(
     initial.briefing_required !== false,
@@ -694,6 +696,7 @@ export function LeagueFormWizard({
       car_class: first.car_class,
       driver_category: first.driver_category,
       class_configs: cfgs as any,
+      server_setup: serverSetup as any,
       is_offseason: isOffseason,
       approved_only: approvedOnly,
       membership_required: membershipRequired,
@@ -985,6 +988,38 @@ export function LeagueFormWizard({
               {cfgError && (
                 <p className="text-xs text-destructive">{cfgError}</p>
               )}
+              <div className="space-y-3 rounded-md border border-border p-3">
+                <div>
+                  <p className="text-sm font-semibold">Servere for hele sæsonen</p>
+                  <p className="text-xs text-muted-foreground">Giv serverne et navn og vælg hvilke klasser der kører på hvilken server. Hver server får sin egen dato på afdelingerne.</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label>Navn på server 1</Label>
+                    <Input maxLength={40} value={serverSetup.server1_name} onChange={(e) => setServerSetup({ ...serverSetup, server1_name: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label>Navn på server 2</Label>
+                    <Input maxLength={40} value={serverSetup.server2_name} onChange={(e) => setServerSetup({ ...serverSetup, server2_name: e.target.value })} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  {cfgs.filter((c) => c.car_class).map((c) => {
+                    const k = classKey(c.car_class, c.driver_category);
+                    const on2 = serverSetup.server2_classes.includes(k);
+                    const setTo = (two: boolean) => setServerSetup({ ...serverSetup, server2_classes: two ? [...serverSetup.server2_classes.filter((x) => x !== k), k] : serverSetup.server2_classes.filter((x) => x !== k) });
+                    return (
+                      <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded border border-border px-3 py-2 text-sm">
+                        <span className="min-w-0 truncate font-medium">{c.car_class} · {c.driver_category}</span>
+                        <div className="flex shrink-0 gap-1">
+                          <Button type="button" size="sm" variant={on2 ? "outline" : "default"} onClick={() => setTo(false)}>{serverSetup.server1_name || "Server 1"}</Button>
+                          <Button type="button" size="sm" variant={on2 ? "default" : "outline"} onClick={() => setTo(true)}>{serverSetup.server2_name || "Server 2"}</Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 

@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { parseServerSetup, serverForClass, serverName, raceDateFor, hasSplitDates, lastStart, type ServerKey } from "@/lib/league-servers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { Calendar, BookOpen, ArrowLeft, ChevronDown, ChevronRight, MapPin, UserPlus, UserMinus, Users, Trophy, ArrowUpRight, CheckCircle2, KeyRound, Settings as SettingsIcon, Timer, Shield, Lock, Gift } from "lucide-react";
@@ -249,7 +250,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
     queryFn: async () => {
       const { data, error } = await supabase
         .from("leagues")
-        .select("id,name,description,banner_url,car_class,driver_category,class_configs,is_offseason,event_settings,signup_opens_at,approved_only,briefing_required,separate_division_standings,published,protest_tickets_per_season,teams_allowed,membership_required")
+        .select("id,name,description,banner_url,car_class,driver_category,class_configs,is_offseason,event_settings,signup_opens_at,approved_only,briefing_required,separate_division_standings,published,protest_tickets_per_season,teams_allowed,membership_required,server_setup")
         .eq("id", leagueId)
         .single();
       if (error) throw error;
@@ -303,7 +304,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
     queryFn: async () => {
       const { data, error } = await supabase
         .from("entries")
-        .select("id")
+        .select("id,car_class,driver_category")
         .is("withdrawn_at", null)
         .eq("league_id", leagueId)
         .eq("user_id", user!.id)
@@ -314,6 +315,9 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
     },
   });
   const isSignedUp = !!mySignup;
+  const serverSetup = parseServerSetup((league as any)?.server_setup);
+  const myServer: ServerKey | null = mySignup && (mySignup as any).car_class ? serverForClass(serverSetup, (mySignup as any).car_class, (mySignup as any).driver_category) : null;
+  const dateForMe = (d: any): string | null => (myServer ? raceDateFor(d, myServer) : d.race_date ?? null);
   // Practice sessions er nu synlige for alle.
   const canSeeLobby = !!user && (isAdmin || isSteward || (isApproved && isSignedUp));
 
@@ -377,9 +381,10 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
   const nextDivision = useMemo(() => {
     const now = Date.now();
     return (divisions ?? [])
-      .filter((d: any) => !d.settings?.completed && d.race_date && new Date(d.race_date).getTime() > now)
-      .sort((a: any, b: any) => new Date(a.race_date).getTime() - new Date(b.race_date).getTime())[0] as any | undefined;
-  }, [divisions]);
+      .filter((d: any) => { const t = myServer ? raceDateFor(d, myServer) : lastStart(d); return !d.settings?.completed && t && new Date(t).getTime() > now; })
+      .sort((a: any, b: any) => new Date(a.race_date ?? 0).getTime() - new Date(b.race_date ?? 0).getTime())[0] as any | undefined;
+  }, [divisions, myServer]);
+  const anySplit = (divisions ?? []).some((d: any) => hasSplitDates(d));
 
   const isOff = !!(league as any)?.is_offseason;
 
@@ -417,7 +422,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
             {nextDivision?.race_date && (
               <span className="inline-flex flex-wrap items-center gap-1.5 font-medium">
                 <Calendar className="h-3.5 w-3.5 text-primary" />
-                Næste: {format(new Date(nextDivision.race_date), "dd MMM HH:mm")}
+                Næste{myServer && anySplit ? ` (${serverName(serverSetup, myServer)})` : ""}: {format(new Date(dateForMe(nextDivision) ?? nextDivision.race_date), "dd MMM HH:mm")}
               </span>
             )}
             {typeof leagueSignupCount === "number" && (
@@ -488,13 +493,31 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
         {divisions?.length === 0 && (
           <p className="text-sm text-muted-foreground">Ingen afdelinger oprettet endnu.</p>
         )}
+        {(anySplit || serverSetup.server2_classes.length > 0) && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(["server1", "server2"] as const).map((k) => {
+              const classes = ((Array.isArray((league as any)?.class_configs) ? (league as any).class_configs : []) as any[]).filter((c) => serverForClass(serverSetup, c.car_class, c.driver_category) === k).map((c) => `${c.car_class} ${c.driver_category}`);
+              const mine = myServer === k;
+              return (
+                <div key={k} className={`rounded-lg border p-3 ${mine ? "border-primary bg-primary/10" : "border-border"}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">{serverName(serverSetup, k)}</p>
+                    {mine && <Badge className="shrink-0">Din server</Badge>}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{classes.length ? classes.join(" · ") : "Ingen klasser"}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           {divisions?.map((d: any) => {
             const slots: WeatherKey[] = Array.isArray(d.settings?.weather) ? d.settings.weather : [];
             const completed = !!d.settings?.completed;
             const imgFile = getTrackImageFile(d.track);
             const imgUrl = imgFile ? imageMap?.[imgFile] : null;
-            const startedAt = d.race_date ? new Date(d.race_date).getTime() : 0;
+            const myDate = dateForMe(d);
+            const startedAt = myDate ? new Date(myDate).getTime() : 0;
             const isActive = !completed && startedAt > 0 && Date.now() >= startedAt && Date.now() - startedAt < 4 * 60 * 60 * 1000;
             const lobby = lobbies?.[d.id];
             const hasLobby = !!(lobby?.server_name || lobby?.lobby_code || lobby?.lobby_password || lobby?.am_server_name || lobby?.am_lobby_code || lobby?.am_lobby_password);
@@ -533,17 +556,27 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
                 </CardHeader>
                 <CardContent className="mt-auto space-y-2 pt-0">
                   <div className="flex flex-wrap gap-2">
-                    {d.race_date && (
+                    {d.race_date && !hasSplitDates(d) && (
                       <Badge variant="outline" className="gap-1">
                         <Calendar className="h-3 w-3" /> {format(new Date(d.race_date), "dd MMM yyyy HH:mm")}
                       </Badge>
                     )}
+                    {hasSplitDates(d) && (["server1", "server2"] as const).map((k) => {
+                      const sd = raceDateFor(d, k);
+                      if (!sd) return null;
+                      const mine = myServer === k;
+                      return (
+                        <Badge key={k} variant={mine ? "default" : "outline"} className="gap-1">
+                          <Calendar className="h-3 w-3" /> {serverName(serverSetup, k)}: {format(new Date(sd), "dd MMM HH:mm")}{mine ? " · dit løb" : ""}
+                        </Badge>
+                      );
+                    })}
                     {(d.settings as any)?.event_settings?.race_minutes != null && (
                       <Badge variant="outline" className="gap-1">
                         <Timer className="h-3 w-3" /> {(d.settings as any).event_settings.race_minutes} min
                       </Badge>
                     )}
-                    {d.race_date && !completed && <RaceCountdown raceDate={d.race_date} />}
+                    {myDate && !completed && (!hasSplitDates(d) || myServer) && <RaceCountdown raceDate={myDate} />}
                     <Badge variant="outline">{leagueSignupCount ?? d.entries?.[0]?.count ?? 0} tilmeldt</Badge>
                   </div>
                   {slots.length > 0 && (
