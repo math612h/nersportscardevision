@@ -39,7 +39,10 @@ export const Route = createFileRoute("/api/public/discord/callback")({
           const verified = await verifyDiscordState(state);
           if (!verified) return redirectToLogin("Ugyldig eller udløbet state");
 
-          const { discord_user_id, discord_username, discord_server_nickname, discord_email, discord_avatar_url } = await exchangeDiscordCode(code, origin);
+          const { discord_user_id, discord_username, discord_server_nickname, discord_email: rawDiscordEmail, discord_email_verified, discord_avatar_url } = await exchangeDiscordCode(code, origin);
+
+          // Only trust a Discord email that Discord has verified.
+          const discord_email = discord_email_verified ? rawDiscordEmail : null;
 
           // Krav: brugeren skal være medlem af LMU Danmark Discord-serveren
           const guildMember = await fetchDiscordGuildMember(discord_user_id);

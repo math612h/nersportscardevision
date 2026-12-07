@@ -13,7 +13,9 @@ const schema = z.object({
 export const ensureTrackImages = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => schema.parse(input))
-  .handler(async ({ data }): Promise<{ created: string[] }> => {
+  .handler(async ({ data, context }): Promise<{ created: string[] }> => {
+    const { data: roles } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
+    if (!(roles ?? []).some((r: { role: string }) => r.role === "admin")) return { created: [] };
     const { ensureTrackImagePlaceholders } = await import("@/lib/track-images.server");
     return { created: await ensureTrackImagePlaceholders(data.tracks) };
   });

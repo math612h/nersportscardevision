@@ -67,7 +67,7 @@ export const createMembershipCheckout = createServerFn({ method: "POST" }).middl
       let customerId: string | undefined;
       const found = await stripe.customers.search({ query: `metadata['userId']:'${context.userId}'`, limit: 1 });
       customerId = found.data[0]?.id;
-      if (!customerId && user?.email) {
+      if (!customerId && user?.email && user.email_confirmed_at) {
         const existing = await stripe.customers.list({ email: user.email, limit: 1 });
         const customer = existing.data[0];
         if (customer) {

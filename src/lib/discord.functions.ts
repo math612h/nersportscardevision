@@ -46,6 +46,16 @@ export const assignDiscordRoleForEntry = createServerFn({ method: "POST" })
     const roleId = (league as { discord_role_id?: string | null } | null)?.discord_role_id ?? null;
     if (!roleId) return { ok: false, reason: "no_role" as const };
 
+    const { data: entry } = await supabaseAdmin
+      .from("entries")
+      .select("id")
+      .eq("league_id", data.leagueId)
+      .eq("user_id", context.userId)
+      .is("withdrawn_at", null)
+      .limit(1)
+      .maybeSingle();
+    if (!entry) return { ok: false, reason: "not_entered" as const };
+
     const { data: priv } = await supabaseAdmin
       .from("profiles_private")
       .select("discord_user_id")

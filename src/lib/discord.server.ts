@@ -443,13 +443,9 @@ function logDiscordMessageExchange(
   status: number,
   response: unknown,
 ): void {
-  console.info("[Discord message POST request]", JSON.stringify({
-    method: "POST",
-    channelId,
-    authentication: "Bot",
-    rawBody: requestBody,
-  }));
-  console.info("[Discord message POST response]", JSON.stringify({ status, message: response }));
+  console.info("[Discord message POST request]", JSON.stringify({ channelId, bodyLength: requestBody.length }));
+  const id = (response as { id?: unknown } | null)?.id;
+  console.info("[Discord message POST response]", JSON.stringify({ status, messageId: typeof id === "string" ? id : null }));
 }
 
 async function ensureDiscordRolesMentionable(roleIds: string[], botToken: string): Promise<void> {
