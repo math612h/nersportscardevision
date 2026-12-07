@@ -37,6 +37,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { DivisionTrackImage, TrackPollBox, divisionTrackFiles, trackLabel } from "@/components/DivisionTrackVisual";
 import { WEATHER_BY_KEY, type WeatherKey, type ClassConfig, type EventSettings, EVENT_AID_FIELDS, getTrackImageFile } from "@/lib/tracks";
 import { seatCap, isSplitClass, capacityBuckets } from "@/lib/class-capacity";
 import { CARS_BY_CLASS, classColor } from "@/lib/lmu-cars";
@@ -264,6 +265,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {
+      await supabase.rpc("resolve_division_tracks" as any, { _league_id: leagueId } as any);
       const { data, error } = await supabase
         .from("divisions")
         .select("*, entries(count)")
@@ -362,9 +364,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
     : null;
 
   const trackFiles = useMemo(() => {
-    const set = new Set<string>();
-    (divisions ?? []).forEach((d: any) => { const f = getTrackImageFile(d.track); if (f) set.add(f); });
-    return Array.from(set);
+    return divisionTrackFiles((divisions ?? []) as any[]);
   }, [divisions]);
 
   const { data: imageMap } = useQuery({
@@ -515,8 +515,6 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
           {divisions?.map((d: any) => {
             const slots: WeatherKey[] = Array.isArray(d.settings?.weather) ? d.settings.weather : [];
             const completed = !!d.settings?.completed;
-            const imgFile = getTrackImageFile(d.track);
-            const imgUrl = imgFile ? imageMap?.[imgFile] : null;
             const myDate = dateForMe(d);
             const startedAt = myDate ? new Date(myDate).getTime() : 0;
             const isActive = !completed && startedAt > 0 && Date.now() >= startedAt && Date.now() - startedAt < 4 * 60 * 60 * 1000;
@@ -526,11 +524,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
             const cardInner = (
               <Card className={`flex h-full flex-col overflow-hidden transition hover:shadow-[0_8px_30px_-12px_hsl(var(--primary)/0.35)] ${isActive ? "border-2 border-green-500 shadow-[0_0_0_1px_rgb(34_197_94_/_0.6),0_0_24px_-4px_rgb(34_197_94_/_0.5)] hover:border-green-400" : isNext ? "border-2 border-primary shadow-md" : "border-border hover:border-primary"}`}>
                 <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
-                  {imgUrl ? (
-                    <img src={imgUrl} alt={d.track ?? d.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" />
-                  ) : (
-                    <div className="h-full w-full bg-gradient-to-br from-primary/25 via-primary/10 to-transparent" />
-                  )}
+                  <DivisionTrackImage division={d} imageMap={imageMap} alt={d.track ?? d.name} />
                   <div className="absolute inset-0 bg-gradient-to-t from-card/90 via-card/20 to-transparent" />
                   <div className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-background/70 text-foreground backdrop-blur transition group-hover:bg-primary group-hover:text-primary-foreground">
                     <ArrowUpRight className="h-3.5 w-3.5" />
@@ -549,13 +543,14 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
                 </div>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">{d.name}</CardTitle>
-                  {d.track && (
+                  {trackLabel(d) && (
                     <CardDescription className="flex items-center gap-1">
-                      <MapPin className="h-3 w-3" />{d.track}{d.layout ? ` · ${d.layout}` : ""}
+                      <MapPin className="h-3 w-3" />{trackLabel(d)}
                     </CardDescription>
                   )}
                 </CardHeader>
                 <CardContent className="mt-auto space-y-2 pt-0">
+                  <TrackPollBox division={d} imageMap={imageMap} />
                   <div className="flex flex-wrap gap-2">
                     {d.race_date && !hasSplitDates(d) && (
                       <Badge variant="outline" className="gap-1">

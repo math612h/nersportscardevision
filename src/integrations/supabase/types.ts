@@ -675,6 +675,36 @@ export type Database = {
         }
         Relationships: []
       }
+      division_poll_votes: {
+        Row: {
+          created_at: string
+          division_id: string
+          option_index: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          division_id: string
+          option_index: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          division_id?: string
+          option_index?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "division_poll_votes_division_id_fkey"
+            columns: ["division_id"]
+            isOneToOne: false
+            referencedRelation: "divisions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       division_practice_sessions: {
         Row: {
           created_at: string
@@ -831,6 +861,36 @@ export type Database = {
           },
         ]
       }
+      division_track_secrets: {
+        Row: {
+          division_id: string
+          layout: string | null
+          track: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          division_id: string
+          layout?: string | null
+          track: string
+          updated_at?: string
+        }
+        Update: {
+          division_id?: string
+          layout?: string | null
+          track?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "division_track_secrets_division_id_fkey"
+            columns: ["division_id"]
+            isOneToOne: true
+            referencedRelation: "divisions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       divisions: {
         Row: {
           am_race_date: string | null
@@ -842,12 +902,18 @@ export type Database = {
           layout: string | null
           league_id: string
           name: string
+          poll_closes_at: string | null
+          poll_opens_at: string | null
+          poll_options: Json | null
           protest_open_delay_hours: number | null
           protest_window_hours: number | null
           race_date: string | null
           server_started_at: string | null
           settings: NonNullable<Json>
+          tba_reveal_at: string | null
           track: string | null
+          track_mode: string
+          track_resolved_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -860,12 +926,18 @@ export type Database = {
           layout?: string | null
           league_id: string
           name: string
+          poll_closes_at?: string | null
+          poll_opens_at?: string | null
+          poll_options?: Json | null
           protest_open_delay_hours?: number | null
           protest_window_hours?: number | null
           race_date?: string | null
           server_started_at?: string | null
           settings?: NonNullable<Json>
+          tba_reveal_at?: string | null
           track?: string | null
+          track_mode?: string
+          track_resolved_at?: string | null
         }
         Update: {
           am_race_date?: string | null
@@ -877,12 +949,18 @@ export type Database = {
           layout?: string | null
           league_id?: string
           name?: string
+          poll_closes_at?: string | null
+          poll_opens_at?: string | null
+          poll_options?: Json | null
           protest_open_delay_hours?: number | null
           protest_window_hours?: number | null
           race_date?: string | null
           server_started_at?: string | null
           settings?: NonNullable<Json>
+          tba_reveal_at?: string | null
           track?: string | null
+          track_mode?: string
+          track_resolved_at?: string | null
         }
         Relationships: [
           {
@@ -4375,6 +4453,19 @@ export type Database = {
           status: string
         }[]
       }
+      admin_set_division_track_plan: {
+        Args: {
+          _closes_at: string
+          _division_id: string
+          _layout: string
+          _mode: string
+          _opens_at: string
+          _options: Json
+          _reveal_at: string
+          _track: string
+        }
+        Returns: undefined
+      }
       allowed_categories_for_signup: {
         Args: { _car_class: string; _league_id: string; _user_id: string }
         Returns: Json
@@ -4382,6 +4473,10 @@ export type Database = {
       briefing_access: {
         Args: { _division: string; _server: string }
         Returns: Json
+      }
+      cast_division_poll_vote: {
+        Args: { _division_id: string; _option_index: number }
+        Returns: undefined
       }
       cleanup_inactive_addresses: {
         Args: Record<PropertyKey, never>
@@ -4408,6 +4503,13 @@ export type Database = {
         Args: { _division: string; _user: string }
         Returns: {
           server_key: string
+        }[]
+      }
+      division_poll_results: {
+        Args: { _division_id: string }
+        Returns: {
+          option_index: number
+          votes: number
         }[]
       }
       email_queue_dispatch: {
@@ -4661,6 +4763,10 @@ export type Database = {
       }
       replace_joiner_results: {
         Args: { _division: string; _rows: Json; _user?: string }
+        Returns: undefined
+      }
+      resolve_division_tracks: {
+        Args: { _league_id: string }
         Returns: undefined
       }
       result_server_key: { Args: { _row: Json; _setup: Json }; Returns: string }

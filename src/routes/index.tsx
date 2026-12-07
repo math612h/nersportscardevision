@@ -12,6 +12,7 @@ import { useProfileComplete } from "@/hooks/use-profile-complete";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getTrackImageFile } from "@/lib/tracks";
+import { trackLabel } from "@/components/DivisionTrackVisual";
 import { compareCategories } from "@/lib/driver-categories";
 import { DonateButton } from "@/components/DonateButton";
 import {
@@ -750,7 +751,7 @@ function NextEventCard() {
       const nowIso = new Date(cutoff).toISOString();
       const { data, error } = await supabase
         .from("divisions")
-        .select("id,league_id,name,track,layout,race_date,am_race_date,settings,leagues(name,briefing_required,server_setup)")
+        .select("id,league_id,name,track,layout,track_mode,tba_reveal_at,poll_options,poll_opens_at,poll_closes_at,race_date,am_race_date,settings,leagues(name,briefing_required,server_setup)")
         .or(`race_date.gte.${nowIso},am_race_date.gte.${nowIso}`)
         .order("race_date", { ascending: true })
         .limit(20);
@@ -862,10 +863,10 @@ function NextEventCard() {
             {next.leagues?.name ? `${next.leagues.name} — ` : ""}{next.name}
           </h2>
 
-          {next.track && (
+          {trackLabel(next) && (
             <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
               <MapPin className="h-3 w-3" />
-              {next.track}{next.layout ? ` · ${next.layout}` : ""}
+              {trackLabel(next)}
             </p>
           )}
           {next._server && (
@@ -1007,10 +1008,10 @@ function RaceDaySection({ next }: { next: any }) {
             {next.leagues?.name ? `${next.leagues.name} — ` : ""}{next.name}
           </h2>
 
-          {next.track && (
+          {trackLabel(next) && (
             <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
               <MapPin className="h-3 w-3" />
-              {next.track}{next.layout ? ` · ${next.layout}` : ""}
+              {trackLabel(next)}
             </p>
           )}
 

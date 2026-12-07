@@ -18,6 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { PracticeSessionsAdmin } from "@/components/PracticeSessionsAdmin";
 import { ResultsStatusBadge } from "@/components/ResultsStatusBadge";
 import { parseServerSetup, type ServerSetup } from "@/lib/league-servers";
+import { TrackPlanFields, emptyTrackPlan, trackPlanFromDivision, saveTrackPlan, trackPlanError, type TrackPlan } from "@/components/TrackPlanFields";
+import { trackKey } from "@/lib/track-plan";
 
 export const Route = createFileRoute("/_authenticated/_admin/admin/ligaer/$leagueId/afdelinger")({
   component: AdminDivisions,
@@ -94,6 +96,8 @@ function AdminDivisions() {
               <CardContent className="space-y-2 text-sm">
                 <div className="flex flex-wrap gap-2">
                   {d.track && <Badge variant="outline">{d.track}{d.layout ? ` · ${d.layout}` : ""}</Badge>}
+                  {d.track_mode === "tba" && !d.track && <Badge variant="secondary">TBA · afsløres {d.tba_reveal_at ? format(new Date(d.tba_reveal_at), "dd MMM yyyy HH:mm") : "?"}</Badge>}
+                  {d.track_mode === "poll" && !d.track && <Badge variant="secondary">Baneafstemning · lukker {d.poll_closes_at ? format(new Date(d.poll_closes_at), "dd MMM yyyy HH:mm") : "?"}</Badge>}
                   {d.race_date && <Badge variant="outline">{d.am_race_date ? `${parseServerSetup((league as any)?.server_setup).server1_name}: ` : ""}{format(new Date(d.race_date), "dd MMM yyyy HH:mm")}</Badge>}
                   {d.am_race_date && <Badge variant="outline">{parseServerSetup((league as any)?.server_setup).server2_name}: {format(new Date(d.am_race_date), "dd MMM yyyy HH:mm")}</Badge>}
                   {d.settings?.temperature != null && <Badge variant="outline">{d.settings.temperature}°C</Badge>}
@@ -140,6 +144,7 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
   const [amServerName, setAmServerName] = useState("");
 
   const [eventSettings, setEventSettings] = useState<EventSettings>({});
+  const [plan, setPlan] = useState<TrackPlan>(emptyTrackPlan);
 
   const [trackIdxStr, layout] = trackLayout.split("::");
   const track = LMU_TRACKS[Number(trackIdxStr)];
@@ -148,6 +153,8 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const planErr = trackPlanError(plan);
+    if (planErr) return toast.error(planErr);
     const { data: inserted, error } = await supabase.from("divisions").insert({
       league_id: leagueId, name: name.trim(),
       car_class: carClass, driver_category: category,
@@ -163,6 +170,10 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
       },
     }).select("id").single();
     if (error) return toast.error(error.message);
+    if (inserted && plan.mode !== "fixed") {
+      const pErr = await saveTrackPlan(inserted.id, plan, track.name, layout ?? null);
+      if (pErr) return toast.error(`Afdeling oprettet, men banevisning fejlede: ${pErr.message}`);
+    }
     if (inserted && (lobbyCode.trim() || lobbyPassword.trim() || serverName.trim() || amLobbyCode.trim() || amLobbyPassword.trim() || amServerName.trim())) {
       const { error: lErr } = await supabase.from("division_lobbies").insert({
         division_id: inserted.id,
@@ -183,6 +194,7 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
     setAmLobbyCode(""); setAmLobbyPassword(""); setAmServerName("");
 
     setEventSettings({});
+    setPlan(emptyTrackPlan());
     onDone();
   };
 
@@ -208,6 +220,7 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
               </SelectContent>
             </Select>
           </div>
+          <TrackPlanFields plan={plan} onChange={setPlan} />
           <p className="text-xs text-muted-foreground">Datoer sættes pr. server nedenfor.</p>
           <div>
             <Label>Temperatur (°C)</Label>
@@ -327,7 +340,19 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
     }
     return `0::${LMU_TRACKS[0].layouts[0]}`;
   });
+  const [plan, setPlan] = useState<TrackPlan>(() => trackPlanFromDivision(division));
   const [editTrackIdxStr, editLayout] = trackLayout.split("::");
+
+  const { data: pollLocked } = useQuery({
+    queryKey: ["admin-division-track-secret", division.id, open],
+    enabled: open,
+    queryFn: async () => {
+      const { data: secret } = await (supabase as any).from("division_track_secrets").select("track, layout").eq("division_id", division.id).maybeSingle();
+      if (secret?.track && !division.track) setTrackLayout(trackKey(secret.track, secret.layout));
+      const { data: res } = await supabase.rpc("division_poll_results" as any, { _division_id: division.id } as any);
+      return Array.isArray(res) && res.length > 0;
+    },
+  });
   const editTrack = LMU_TRACKS[Number(editTrackIdxStr)];
 
   useQuery({
@@ -350,6 +375,8 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const planErr = trackPlanError(plan);
+    if (planErr) return toast.error(planErr);
     const prev = (division.settings ?? {}) as any;
     const newSettings = {
       ...prev,
@@ -361,7 +388,7 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
     // Ensure stale lobby fields aren't kept in settings
     delete (newSettings as any).lobby_code;
     delete (newSettings as any).lobby_password;
-    const updatePayload: any = { track: editTrack.name, layout: editLayout, protest_open_delay_hours: protestDelay === "" ? null : Number(protestDelay), protest_window_hours: protestDuration === "" ? null : Number(protestDuration) };
+    const updatePayload: any = { protest_open_delay_hours: protestDelay === "" ? null : Number(protestDelay), protest_window_hours: protestDuration === "" ? null : Number(protestDuration) };
     if (raceDate) updatePayload.race_date = new Date(raceDate).toISOString();
     else updatePayload.race_date = null;
     updatePayload.am_race_date = amRaceDate ? new Date(amRaceDate).toISOString() : null;
@@ -369,6 +396,8 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
     if (settingsError) return toast.error(settingsError.message);
     const { error } = await supabase.from("divisions").update(updatePayload).eq("id", division.id);
     if (error) return toast.error(error.message);
+    const pErr = await saveTrackPlan(division.id, plan, editTrack.name, editLayout ?? null);
+    if (pErr) return toast.error(pErr.message);
 
     const code = lobbyCode.trim() || null;
     const pw = lobbyPassword.trim() || null;
@@ -408,6 +437,7 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
             </Select>
             <p className="mt-1 text-xs text-muted-foreground">Ændrer kun visning fremadrettet — uploadede resultater og point påvirkes ikke.</p>
           </div>
+          <TrackPlanFields plan={plan} onChange={setPlan} locked={!!pollLocked} />
           <div>
             <Label>Temperatur (°C)</Label>
             <Input type="number" min={-20} max={50} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
