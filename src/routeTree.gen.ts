@@ -67,6 +67,7 @@ import { Route as AuthenticatedAdminAdminFeedbackRouteImport } from './routes/_a
 import { Route as AuthenticatedAdminAdminFejlRouteImport } from './routes/_authenticated._admin.admin.fejl'
 import { Route as AuthenticatedAdminAdminGaesterRouteImport } from './routes/_authenticated._admin.admin.gaester'
 import { Route as AuthenticatedAdminAdminLigaerRouteImport } from './routes/_authenticated._admin.admin.ligaer'
+import { Route as AuthenticatedAdminAdminMedlemmerRouteImport } from './routes/_authenticated._admin.admin.medlemmer'
 import { Route as AuthenticatedAdminAdminNyhedsbrevRouteImport } from './routes/_authenticated._admin.admin.nyhedsbrev'
 import { Route as AuthenticatedAdminAdminOnlineRouteImport } from './routes/_authenticated._admin.admin.online'
 import { Route as AuthenticatedAdminAdminOverhalingerRouteImport } from './routes/_authenticated._admin.admin.overhalinger'
@@ -436,6 +437,12 @@ const AuthenticatedAdminAdminLigaerRoute =
   AuthenticatedAdminAdminLigaerRouteImport.update({
     id: '/admin/ligaer',
     path: '/admin/ligaer',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminAdminMedlemmerRoute =
+  AuthenticatedAdminAdminMedlemmerRouteImport.update({
+    id: '/admin/medlemmer',
+    path: '/admin/medlemmer',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminAdminNyhedsbrevRoute =
@@ -821,6 +828,7 @@ export interface FileRoutesByFullPath {
   '/admin/fejl': typeof AuthenticatedAdminAdminFejlRoute
   '/admin/gaester': typeof AuthenticatedAdminAdminGaesterRoute
   '/admin/ligaer': typeof AuthenticatedAdminAdminLigaerRouteWithChildren
+  '/admin/medlemmer': typeof AuthenticatedAdminAdminMedlemmerRoute
   '/admin/nyhedsbrev': typeof AuthenticatedAdminAdminNyhedsbrevRoute
   '/admin/online': typeof AuthenticatedAdminAdminOnlineRoute
   '/admin/overhalinger': typeof AuthenticatedAdminAdminOverhalingerRoute
@@ -933,6 +941,7 @@ export interface FileRoutesByTo {
   '/admin/fejl': typeof AuthenticatedAdminAdminFejlRoute
   '/admin/gaester': typeof AuthenticatedAdminAdminGaesterRoute
   '/admin/ligaer': typeof AuthenticatedAdminAdminLigaerRouteWithChildren
+  '/admin/medlemmer': typeof AuthenticatedAdminAdminMedlemmerRoute
   '/admin/nyhedsbrev': typeof AuthenticatedAdminAdminNyhedsbrevRoute
   '/admin/online': typeof AuthenticatedAdminAdminOnlineRoute
   '/admin/overhalinger': typeof AuthenticatedAdminAdminOverhalingerRoute
@@ -1048,6 +1057,7 @@ export interface FileRoutesById {
   '/_authenticated/_admin/admin/fejl': typeof AuthenticatedAdminAdminFejlRoute
   '/_authenticated/_admin/admin/gaester': typeof AuthenticatedAdminAdminGaesterRoute
   '/_authenticated/_admin/admin/ligaer': typeof AuthenticatedAdminAdminLigaerRouteWithChildren
+  '/_authenticated/_admin/admin/medlemmer': typeof AuthenticatedAdminAdminMedlemmerRoute
   '/_authenticated/_admin/admin/nyhedsbrev': typeof AuthenticatedAdminAdminNyhedsbrevRoute
   '/_authenticated/_admin/admin/online': typeof AuthenticatedAdminAdminOnlineRoute
   '/_authenticated/_admin/admin/overhalinger': typeof AuthenticatedAdminAdminOverhalingerRoute
@@ -1163,6 +1173,7 @@ export interface FileRouteTypes {
     | '/admin/fejl'
     | '/admin/gaester'
     | '/admin/ligaer'
+    | '/admin/medlemmer'
     | '/admin/nyhedsbrev'
     | '/admin/online'
     | '/admin/overhalinger'
@@ -1275,6 +1286,7 @@ export interface FileRouteTypes {
     | '/admin/fejl'
     | '/admin/gaester'
     | '/admin/ligaer'
+    | '/admin/medlemmer'
     | '/admin/nyhedsbrev'
     | '/admin/online'
     | '/admin/overhalinger'
@@ -1389,6 +1401,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_admin/admin/fejl'
     | '/_authenticated/_admin/admin/gaester'
     | '/_authenticated/_admin/admin/ligaer'
+    | '/_authenticated/_admin/admin/medlemmer'
     | '/_authenticated/_admin/admin/nyhedsbrev'
     | '/_authenticated/_admin/admin/online'
     | '/_authenticated/_admin/admin/overhalinger'
@@ -1906,6 +1919,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAdminLigaerRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/_admin/admin/medlemmer': {
+      id: '/_authenticated/_admin/admin/medlemmer'
+      path: '/admin/medlemmer'
+      fullPath: '/admin/medlemmer'
+      preLoaderRoute: typeof AuthenticatedAdminAdminMedlemmerRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
     '/_authenticated/_admin/admin/nyhedsbrev': {
       id: '/_authenticated/_admin/admin/nyhedsbrev'
       path: '/admin/nyhedsbrev'
@@ -2354,6 +2374,7 @@ interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminAdminFejlRoute: typeof AuthenticatedAdminAdminFejlRoute
   AuthenticatedAdminAdminGaesterRoute: typeof AuthenticatedAdminAdminGaesterRoute
   AuthenticatedAdminAdminLigaerRoute: typeof AuthenticatedAdminAdminLigaerRouteWithChildren
+  AuthenticatedAdminAdminMedlemmerRoute: typeof AuthenticatedAdminAdminMedlemmerRoute
   AuthenticatedAdminAdminNyhedsbrevRoute: typeof AuthenticatedAdminAdminNyhedsbrevRoute
   AuthenticatedAdminAdminOnlineRoute: typeof AuthenticatedAdminAdminOnlineRoute
   AuthenticatedAdminAdminOverhalingerRoute: typeof AuthenticatedAdminAdminOverhalingerRoute
@@ -2395,6 +2416,7 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminAdminGaesterRoute: AuthenticatedAdminAdminGaesterRoute,
   AuthenticatedAdminAdminLigaerRoute:
     AuthenticatedAdminAdminLigaerRouteWithChildren,
+  AuthenticatedAdminAdminMedlemmerRoute: AuthenticatedAdminAdminMedlemmerRoute,
   AuthenticatedAdminAdminNyhedsbrevRoute:
     AuthenticatedAdminAdminNyhedsbrevRoute,
   AuthenticatedAdminAdminOnlineRoute: AuthenticatedAdminAdminOnlineRoute,

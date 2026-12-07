@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CreditCard } from "lucide-react";
+import { CreditCard, FileText } from "lucide-react";
+import statutesAsset from "@/assets/vedtaegter-lmu-danmark.pdf.asset.json";
+import { Checkbox } from "./ui/checkbox";
 import { createMembershipCheckout, getMembershipStatus } from "@/lib/membership.functions";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { membershipReturnState } from "@/lib/membership";
@@ -39,8 +41,11 @@ export function MembershipPaymentButton({ leagueId, disabled = false }: { league
   const [open, setOpen] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState(false);
+  const [proceed, setProceed] = useState(false);
+  useEffect(() => { if (!open) { setProceed(false); setAccepted(false); } }, [open]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !proceed) return;
     let cancelled = false;
     setSecret(null); setError(null);
     async function load() {
@@ -52,7 +57,7 @@ export function MembershipPaymentButton({ leagueId, disabled = false }: { league
     }
     void load();
     return () => { cancelled = true; };
-  }, [open, leagueId, create]);
+  }, [open, proceed, leagueId, create]);
   const fetchClientSecret = useCallback(async () => {
     if (!secret) throw new Error("Betalingen er ikke klar.");
     return secret;
@@ -62,7 +67,14 @@ export function MembershipPaymentButton({ leagueId, disabled = false }: { league
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader><DialogTitle>Kontingent til LMU Danmark</DialogTitle></DialogHeader>
       <PaymentTestModeBanner />
-      {error ? <p role="alert" className="text-destructive">{error}</p> : secret ? <StripeEmbeddedCheckoutBox fetchClientSecret={fetchClientSecret} /> : <p>Henter betaling…</p>}
+      {!proceed ? <div className="space-y-4 text-sm">
+        <p>Kontingentet er <strong>150 kr.</strong> og giver medlemskab af LMU Danmark i <strong>6 måneder</strong> fra betalingsdagen.</p>
+        <p>Det er <strong>ikke et abonnement</strong> – der trækkes ikke automatisk penge igen. Når medlemskabet udløber, skal du selv forny det ved at betale kontingent på ny.</p>
+        <p>Som medlem accepterer du foreningens vedtægter. Læs dem her:</p>
+        <a href={statutesAsset.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 font-medium text-primary hover:bg-muted"><FileText className="h-4 w-4" />Vedtægter for LMU Danmark (PDF)</a>
+        <label className="flex items-start gap-2"><Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" /><span>Jeg har læst og accepterer vedtægterne og forstår, at medlemskabet ikke fornyes automatisk.</span></label>
+        <Button size="lg" className="w-full gap-2" disabled={!accepted} onClick={() => setProceed(true)}><CreditCard className="h-5 w-5" />Betal 150 kr.</Button>
+      </div> : error ? <p role="alert" className="text-destructive">{error}</p> : secret ? <StripeEmbeddedCheckoutBox fetchClientSecret={fetchClientSecret} /> : <p>Henter betaling…</p>}
     </DialogContent></Dialog>
   </>;
 }

@@ -106,6 +106,9 @@ function AdminUsersPage() {
         <Link to="/admin/afventer">
           <Button type="button" variant="outline" size="sm">Afventer godkendelse</Button>
         </Link>
+        <Link to="/admin/medlemmer">
+          <Button type="button" variant="outline" size="sm">Foreningens medlemmer</Button>
+        </Link>
       </div>
 
       {isLoading ? (
