@@ -358,6 +358,13 @@
       "when": 1796672146267,
       "tag": "0050_division_tba_and_track_polls",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796675328130,
+      "tag": "0051_membership_contact_email",
+      "breakpoints": true
     }
   ]
 }

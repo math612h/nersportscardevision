@@ -27,7 +27,7 @@ export const getMembershipStatus = createServerFn({ method: "POST" }).middleware
   });
 
 export const createMembershipCheckout = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator((i) => z.object({ leagueId: z.string().uuid(), environment: env, origin: z.string().url().max(300) }).parse(i))
+  .inputValidator((i) => z.object({ leagueId: z.string().uuid(), environment: env, origin: z.string().url().max(300), email: z.string().trim().email().max(254).optional() }).parse(i))
   .handler(async ({ data, context }): Promise<{ clientSecret: string } | { error: string }> => {
     try {
       const { createStripeClient } = await import("./stripe.server");
@@ -63,6 +63,10 @@ export const createMembershipCheckout = createServerFn({ method: "POST" }).middl
         throw new Error("Betalingen er afsluttet eller udløbet. Opdatér siden før du prøver igen.");
       }
       const { data: { user } } = await context.supabase.auth.getUser();
+      const contactEmail = user?.email && user.email_confirmed_at ? user.email : data.email;
+      if (!contactEmail) throw new Error("Udfyld din e-mail før betaling.");
+      const savedEmail = await sb.from("membership_orders").update({ contact_email: contactEmail }).eq("id", order.id);
+      if (savedEmail.error) throw new Error(savedEmail.error.message);
       // Customers must carry userId for finance/search/portal identity.
       let customerId: string | undefined;
       const found = await stripe.customers.search({ query: `metadata['userId']:'${context.userId}'`, limit: 1 });
@@ -75,7 +79,7 @@ export const createMembershipCheckout = createServerFn({ method: "POST" }).middl
           customerId = customer.id;
         }
       }
-      if (!customerId) customerId = (await stripe.customers.create({ ...(user?.email ? { email: user.email } : {}), metadata: { userId: context.userId } })).id;
+      if (!customerId) customerId = (await stripe.customers.create({ email: contactEmail, metadata: { userId: context.userId } })).id;
       const metadata = { kind: "membership", membership_order_id: order.id, userId: context.userId, rate_id: order.rate_id };
       // Preserve the established, confirmed no-sales-VAT setup; do not change financial/tax approvals.
       const { data: tax } = await sb.from("fin_settings").select("vat_confirmed_at,vat_note").eq("id", 1).single();

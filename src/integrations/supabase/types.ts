@@ -2878,6 +2878,7 @@ export type Database = {
       membership_orders: {
         Row: {
           amount_minor: number
+          contact_email: string | null
           created_at: string
           currency: string
           environment: string
@@ -2895,10 +2896,12 @@ export type Database = {
           user_id: string
           valid_from: string | null
           valid_until: string | null
+          welcome_email_sent_at: string | null
         }
         ComputedFields: never
         Insert: {
           amount_minor: number
+          contact_email?: string | null
           created_at?: string
           currency?: string
           environment: string
@@ -2916,9 +2919,11 @@ export type Database = {
           user_id: string
           valid_from?: string | null
           valid_until?: string | null
+          welcome_email_sent_at?: string | null
         }
         Update: {
           amount_minor?: number
+          contact_email?: string | null
           created_at?: string
           currency?: string
           environment?: string
@@ -2936,6 +2941,7 @@ export type Database = {
           user_id?: string
           valid_from?: string | null
           valid_until?: string | null
+          welcome_email_sent_at?: string | null
         }
         Relationships: [
           {

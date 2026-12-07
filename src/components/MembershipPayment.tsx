@@ -4,6 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { CreditCard, FileText } from "lucide-react";
 import statutesAsset from "@/assets/vedtaegter-lmu-danmark.pdf.asset.json";
 import { Checkbox } from "./ui/checkbox";
+import { Input } from "./ui/input";
+import { supabase } from "@/integrations/supabase/client";
 import { createMembershipCheckout, getMembershipStatus } from "@/lib/membership.functions";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { membershipReturnState } from "@/lib/membership";
@@ -43,21 +45,28 @@ export function MembershipPaymentButton({ leagueId, disabled = false }: { league
   const [error, setError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [proceed, setProceed] = useState(false);
+  const [needsEmail, setNeedsEmail] = useState(false);
+  const [email, setEmail] = useState("");
   useEffect(() => { if (!open) { setProceed(false); setAccepted(false); } }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    void supabase.auth.getUser().then(({ data }) => setNeedsEmail(!(data.user?.email && data.user.email_confirmed_at)));
+  }, [open]);
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   useEffect(() => {
     if (!open || !proceed) return;
     let cancelled = false;
     setSecret(null); setError(null);
     async function load() {
       try {
-        const result = await create({ data: { leagueId, environment: getStripeEnvironment(), origin: window.location.origin } });
+        const result = await create({ data: { leagueId, environment: getStripeEnvironment(), origin: window.location.origin, ...(needsEmail ? { email: email.trim() } : {}) } });
         if (cancelled) return;
         if ("error" in result) setError(result.error); else setSecret(result.clientSecret);
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : "Betalingen kunne ikke åbnes."); }
     }
     void load();
     return () => { cancelled = true; };
-  }, [open, proceed, leagueId, create]);
+  }, [open, proceed, leagueId, create, needsEmail, email]);
   const fetchClientSecret = useCallback(async () => {
     if (!secret) throw new Error("Betalingen er ikke klar.");
     return secret;
@@ -73,7 +82,10 @@ export function MembershipPaymentButton({ leagueId, disabled = false }: { league
         <p>Som medlem accepterer du foreningens vedtægter. Læs dem her:</p>
         <a href={statutesAsset.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 font-medium text-primary hover:bg-muted"><FileText className="h-4 w-4" />Vedtægter for LMU Danmark (PDF)</a>
         <label className="flex items-start gap-2"><Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" /><span>Jeg har læst og accepterer vedtægterne og forstår, at medlemskabet ikke fornyes automatisk.</span></label>
-        <Button size="lg" className="w-full gap-2" disabled={!accepted} onClick={() => setProceed(true)}><CreditCard className="h-5 w-5" />Betal 150 kr.</Button>
+        {needsEmail && <div className="space-y-1"><label htmlFor="membership-email" className="font-medium">Din e-mail (påkrævet)</label>
+          <Input id="membership-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="navn@eksempel.dk" />
+          <p className="text-xs text-muted-foreground">Din profil mangler en e-mail. Vi sender din velkomstmail og medlemsinformation hertil.</p></div>}
+        <Button size="lg" className="w-full gap-2" disabled={!accepted || (needsEmail && !emailValid)} onClick={() => setProceed(true)}><CreditCard className="h-5 w-5" />Betal 150 kr.</Button>
       </div> : error ? <p role="alert" className="text-destructive">{error}</p> : secret ? <StripeEmbeddedCheckoutBox fetchClientSecret={fetchClientSecret} /> : <p>Henter betaling…</p>}
     </DialogContent></Dialog>
   </>;

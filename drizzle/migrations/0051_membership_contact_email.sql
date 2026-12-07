@@ -1,0 +1,1 @@
+ALTER TABLE public.membership_orders ADD COLUMN IF NOT EXISTS contact_email text, ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz;

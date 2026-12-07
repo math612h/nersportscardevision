@@ -39,7 +39,9 @@ export async function reconcileMembershipSession(sessionId: string, env: StripeE
     });
     if (result.error) throw new Error(result.error.message);
     const settlement = result.data as { status?: string } | null;
-    return settlement?.status === "refunded" ? "refunded" : "paid";
+    if (settlement?.status === "refunded") return "refunded";
+    if (env === "live") await sendMembershipWelcome(order.id).catch((e) => console.error("Membership welcome email failed", e instanceof Error ? e.message : e));
+    return "paid";
   }
   if (session.status === "expired") {
     const result = await sb.from("membership_orders").update({ status: "expired" }).eq("id", order.id).eq("status", "pending");
@@ -89,4 +91,27 @@ export async function reconcileMembershipOrders(env: StripeEnv) {
     catch (e) { exceptions.push(e instanceof Error ? e.message : "Kontingent kunne ikke verificeres."); }
   }
   return { checked, exceptions };
+}
+const daDate = (d: string) => new Date(d).toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Copenhagen" });
+
+/** Sends the welcome email once per paid order (claimed atomically via welcome_email_sent_at). */
+export async function sendMembershipWelcome(orderId: string) {
+  const sb = await admin();
+  const { data: order } = await sb.from("membership_orders").update({ welcome_email_sent_at: new Date().toISOString() })
+    .eq("id", orderId).eq("status", "paid").is("welcome_email_sent_at", null).select("user_id, contact_email, paid_at, valid_until").maybeSingle();
+  if (!order) return;
+  let email = order.contact_email;
+  if (!email) {
+    const { data } = await sb.auth.admin.getUserById(order.user_id);
+    if (data.user?.email && data.user.email_confirmed_at) email = data.user.email;
+  }
+  if (!email) return;
+  const { data: profile } = await sb.from("profiles").select("display_name").eq("id", order.user_id).maybeSingle();
+  const { enqueueAppEmail } = await import("./email/enqueue.server");
+  await enqueueAppEmail("membership-welcome", email, `membership-welcome-${orderId}`, {
+    ...(profile?.display_name ? { name: profile.display_name } : {}),
+    joinedAt: daDate(order.paid_at ?? new Date().toISOString()),
+    ...(order.valid_until ? { validUntil: daDate(order.valid_until) } : {}),
+    statutesUrl: "https://www.lmudanmark.dk/__l5e/assets-v1/4b8c81ea-49ae-40dc-a4eb-767cc713078d/vedtaegter-lmu-danmark.pdf",
+  });
 }

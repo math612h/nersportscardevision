@@ -35,6 +35,7 @@ import {
 
   CalendarDays,
   Film,
+  BadgeCheck,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -106,6 +107,7 @@ export function AdminSidebar() {
       items: [
         { title: "Afventer godkendelse", url: "/admin/afventer", icon: UserCheck, badge: pendingCount },
         { title: "Alle brugere", url: "/admin/brugere", icon: Users },
+        { title: "Foreningens medlemmer", url: "/admin/medlemmer", icon: BadgeCheck },
         { title: "Donationer", url: "/admin/donationer", icon: Coffee },
         { title: "Betalinger", url: "/admin/betalinger", icon: Receipt },
         { title: "Regnskab", url: "/admin/regnskab", icon: Receipt },
