@@ -67,7 +67,7 @@ export function TrackSelect({ value, onChange }: { value: string; onChange: (v: 
 
 const MODES: { key: TrackMode; label: string }[] = [
   { key: "fixed", label: "Fast bane" },
-  { key: "tba", label: "TBA" },
+  { key: "tba", label: "TO BE ANNOUNCED" },
   { key: "poll", label: "Afstemning" },
 ];
 
@@ -88,7 +88,7 @@ export function TrackPlanFields({ plan, onChange, locked }: { plan: TrackPlan; o
         <div>
           <Label>Banen vises i kalenderen fra</Label>
           <Input type="datetime-local" value={plan.revealAt} onChange={(e) => set({ revealAt: e.target.value })} />
-          <p className="mt-1 text-xs text-muted-foreground">Indtil da vises “TBA” og et spørgsmålstegn. Banen ovenfor holdes skjult for alle andre end admins.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Indtil da vises “TO BE ANNOUNCED” og et spørgsmålstegn. Banen ovenfor holdes skjult for alle andre end admins.</p>
         </div>
       )}
       {plan.mode === "poll" && (

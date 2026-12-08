@@ -268,7 +268,7 @@ function EntryDialog({ leagueId, onDone }: { leagueId: string; onDone: () => voi
   const { data: divisions } = useQuery({
     queryKey: ["entry-divisions", leagueId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("divisions").select("id,name,car_class,driver_category").eq("league_id", leagueId).order("race_date");
+      const { data, error } = await supabase.from("divisions").select("id,name,car_class,driver_category").eq("league_id", leagueId).order("sort_order", { ascending: true, nullsFirst: false }).order("race_date");
       if (error) throw error;
       return data;
     },

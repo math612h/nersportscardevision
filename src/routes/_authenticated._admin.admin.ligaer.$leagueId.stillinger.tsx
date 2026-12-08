@@ -152,7 +152,7 @@ function AdminStandings() {
         .from("divisions")
         .select("id,name,league_id,settings,race_date,am_race_date,track,layout")
         .eq("league_id", leagueId)
-        .order("race_date", { ascending: true, nullsFirst: false });
+        .order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false });
       if (error) throw error;
       return data ?? [];
     },

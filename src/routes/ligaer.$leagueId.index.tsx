@@ -1,3 +1,4 @@
+import { weatherOnDayLabel } from "@/lib/weather-display";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { parseServerSetup, raceDateForResult, serverForClass, serverName, raceDateFor, hasSplitDates, lastStart, type ServerSetup, type ServerKey } from "@/lib/league-servers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -270,7 +271,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
         .from("divisions")
         .select("*, entries(count)")
         .eq("league_id", leagueId)
-        .order("race_date", { ascending: true, nullsFirst: false });
+        .order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false });
       if (error) throw error;
       return data;
     },
@@ -575,7 +576,8 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
                     {myDate && !completed && (!hasSplitDates(d) || myServer) && <RaceCountdown raceDate={myDate} />}
                     <Badge variant="outline">{leagueSignupCount ?? d.entries?.[0]?.count ?? 0} tilmeldt</Badge>
                   </div>
-                  {slots.length > 0 && (
+                  {(d.settings as any)?.weather_mode === "on_day" && <p className="text-xs text-muted-foreground">Vejr: {weatherOnDayLabel(myDate ?? d.race_date)}</p>}
+                  {(d.settings as any)?.weather_mode !== "on_day" && slots.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {slots.map((key, i) => {
                         const w = WEATHER_BY_KEY[key];
@@ -971,7 +973,7 @@ function Standings({ leagueId, configs, separateDivisionStandings }: { leagueId:
         .from("divisions")
         .select("id,name,settings,race_date,am_race_date")
         .eq("league_id", leagueId)
-        .order("race_date", { ascending: true, nullsFirst: false });
+        .order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -1889,7 +1891,7 @@ function MyChampionshipPosition({ leagueId, userId }: { leagueId: string; userId
     queryFn: async () => {
       const [{ data: myEntries }, { data: divisions }, { data: league }, { data: leagueEntries }] = await Promise.all([
         supabase.from("entries").select("car_class,driver_category").eq("league_id", leagueId).eq("user_id", userId).is("withdrawn_at", null),
-        supabase.from("divisions").select("id,settings,race_date,am_race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
+        supabase.from("divisions").select("id,settings,race_date,am_race_date").eq("league_id", leagueId).order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false }),
         supabase.from("leagues").select("points_system,class_configs").eq("id", leagueId).maybeSingle(),
         supabase.from("entries").select("user_id,car_class,driver_category,car_number").eq("league_id", leagueId),
       ]);

@@ -79,7 +79,7 @@ export const generateAutoMessage = createServerFn({ method: "POST" })
       .from("divisions")
       .select("id, name, track, layout, race_date, am_race_date, settings, image_url, server_started_at")
       .eq("league_id", league.id as string)
-      .order("race_date", { ascending: true });
+      .order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true });
 
     const divisions = (divs ?? []).map(d => ({ ...d, server_setup: league.server_setup })) as Array<{
       id: string;

@@ -147,7 +147,7 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
     queryFn: async () => {
       const [{ data: league }, { data: divisions }, { data: entries }] = await Promise.all([
         supabase.from("leagues").select("name,points_system,class_configs,server_setup").eq("id", leagueId).single(),
-        supabase.from("divisions").select("id,name,settings,race_date,am_race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
+        supabase.from("divisions").select("id,name,settings,race_date,am_race_date").eq("league_id", leagueId).order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false }),
         supabase.from("entries").select("user_id,car_class,driver_category,car_number,team_id,withdrawn_at,division_id").eq("league_id", leagueId),
       ]);
       const teamIds = Array.from(new Set((entries ?? []).map((e: any) => e.team_id).filter(Boolean)));

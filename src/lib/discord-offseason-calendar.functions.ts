@@ -56,7 +56,7 @@ export const postOffseasonCalendar = createServerFn({ method: "POST" })
       .from("divisions")
       .select("id,name,track,layout,race_date,am_race_date")
       .eq("league_id", league.id)
-      .order("race_date", { ascending: true, nullsFirst: false });
+      .order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false });
     if (derr) throw derr;
     if (!divisions || divisions.length === 0) throw new Error("Ingen afdelinger i ligaen.");
 

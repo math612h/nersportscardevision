@@ -1,3 +1,4 @@
+import { weatherOnDayLabel } from "@/lib/weather-display";
 import { notifyProtestInvolved } from "@/lib/protest-notify.functions";
 import { createFileRoute, Link, useParams, useNavigate } from "@tanstack/react-router";
 import { parseServerSetup, raceDateForResult, serverForClass, serverName, raceDateFor, hasSplitDates, type ServerKey } from "@/lib/league-servers";
@@ -443,7 +444,13 @@ function DivisionDetail() {
         </ClientOnly>
       )}
 
-      {Array.isArray((div?.settings as any)?.weather) && (div!.settings as any).weather.length > 0 && (
+      {(div?.settings as any)?.weather_mode === "on_day" && (
+        <Card>
+          <CardHeader><CardTitle className="text-base">Vejr</CardTitle></CardHeader>
+          <CardContent><p className="text-sm">{weatherOnDayLabel(div?.race_date ?? null)}</p></CardContent>
+        </Card>
+      )}
+      {(div?.settings as any)?.weather_mode !== "on_day" && Array.isArray((div?.settings as any)?.weather) && (div!.settings as any).weather.length > 0 && (
         <Card>
           <CardHeader><CardTitle className="text-base">Vejr</CardTitle></CardHeader>
           <CardContent>

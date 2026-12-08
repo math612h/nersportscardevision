@@ -365,6 +365,13 @@
       "when": 1796675328130,
       "tag": "0051_membership_contact_email",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796738518948,
+      "tag": "0052_division_sort_order_weather_mode",
+      "breakpoints": true
     }
   ]
 }

@@ -910,6 +910,7 @@ export type Database = {
           race_date: string | null
           server_started_at: string | null
           settings: NonNullable<Json>
+          sort_order: number | null
           tba_reveal_at: string | null
           track: string | null
           track_mode: string
@@ -934,6 +935,7 @@ export type Database = {
           race_date?: string | null
           server_started_at?: string | null
           settings?: NonNullable<Json>
+          sort_order?: number | null
           tba_reveal_at?: string | null
           track?: string | null
           track_mode?: string
@@ -957,6 +959,7 @@ export type Database = {
           race_date?: string | null
           server_started_at?: string | null
           settings?: NonNullable<Json>
+          sort_order?: number | null
           tba_reveal_at?: string | null
           track?: string | null
           track_mode?: string

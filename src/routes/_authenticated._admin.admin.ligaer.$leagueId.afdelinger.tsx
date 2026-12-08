@@ -1,8 +1,7 @@
-import { ProtestTimingFields } from '@/components/ProtestTimingFields';
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useRef } from "react";
-import { ArrowLeft, Plus, Trash2, Pencil, Check, Upload, Film, Download } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Check, Upload, Film, Download, ArrowUp, ArrowDown, CalendarClock } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +19,7 @@ import { ResultsStatusBadge } from "@/components/ResultsStatusBadge";
 import { parseServerSetup, type ServerSetup } from "@/lib/league-servers";
 import { TrackPlanFields, emptyTrackPlan, trackPlanFromDivision, saveTrackPlan, trackPlanError, type TrackPlan } from "@/components/TrackPlanFields";
 import { trackKey } from "@/lib/track-plan";
+import { weatherOnDayLabel } from "@/lib/weather-display";
 
 export const Route = createFileRoute("/_authenticated/_admin/admin/ligaer/$leagueId/afdelinger")({
   component: AdminDivisions,
@@ -41,7 +41,7 @@ function AdminDivisions() {
   const { data: divisions } = useQuery({
     queryKey: ["divisions-admin", leagueId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("divisions").select("*").eq("league_id", leagueId).order("race_date");
+      const { data, error } = await supabase.from("divisions").select("*").eq("league_id", leagueId).order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false });
       if (error) throw error;
       return data;
     },
@@ -53,6 +53,22 @@ function AdminDivisions() {
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Slettet"); qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] }); },
+  });
+
+  const move = useMutation({
+    mutationFn: async ({ index, dir }: { index: number; dir: -1 | 1 }) => {
+      const list = [...(divisions ?? [])];
+      const j = index + dir;
+      if (j < 0 || j >= list.length) return;
+      [list[index], list[j]] = [list[j], list[index]];
+      for (let i = 0; i < list.length; i++) {
+        if ((list[i] as any).sort_order === i + 1) continue;
+        const { error } = await supabase.from("divisions").update({ sort_order: i + 1 } as any).eq("id", list[i].id);
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] }),
+    onError: (e: any) => toast.error(e.message),
   });
 
   return (
@@ -69,12 +85,12 @@ function AdminDivisions() {
             </div>
           )}
         </div>
-        {league && <DivisionDialog setup={parseServerSetup((league as any)?.server_setup)} leagueId={leagueId} carClass={league.car_class} category={league.driver_category} onDone={() => qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] })} />}
+        {league && <DivisionDialog nextOrder={(divisions?.length ?? 0) + 1} setup={parseServerSetup((league as any)?.server_setup)} leagueId={leagueId} carClass={league.car_class} category={league.driver_category} onDone={() => qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] })} />}
       </div>
 
       {divisions?.length === 0 && <p className="text-muted-foreground">Ingen afdelinger endnu.</p>}
       <div className="space-y-3">
-        {divisions?.map((d: any) => {
+        {divisions?.map((d: any, index: number) => {
           const slots: WeatherKey[] = Array.isArray(d.settings?.weather) ? d.settings.weather : [];
           const completed = !!d.settings?.completed;
           return (
@@ -87,6 +103,8 @@ function AdminDivisions() {
                     {completed && <ResultsStatusBadge confirmed={!!d.settings?.results_confirmed} />}
                   </CardTitle>
                   <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" aria-label="Flyt op" disabled={index === 0 || move.isPending} onClick={() => move.mutate({ index, dir: -1 })}><ArrowUp className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="sm" aria-label="Flyt ned" disabled={index === (divisions?.length ?? 0) - 1 || move.isPending} onClick={() => move.mutate({ index, dir: 1 })}><ArrowDown className="h-4 w-4" /></Button>
                     <ReplayFileButton divisionId={d.id} />
                     <EditDivisionDialog setup={parseServerSetup((league as any)?.server_setup)} division={d} onDone={() => qc.invalidateQueries({ queryKey: ["divisions-admin", leagueId] })} />
                     <Button variant="ghost" size="sm" onClick={() => { if (confirm("Slet afdeling?")) del.mutate(d.id); }}><Trash2 className="h-4 w-4" /></Button>
@@ -96,13 +114,14 @@ function AdminDivisions() {
               <CardContent className="space-y-2 text-sm">
                 <div className="flex flex-wrap gap-2">
                   {d.track && <Badge variant="outline">{d.track}{d.layout ? ` · ${d.layout}` : ""}</Badge>}
-                  {d.track_mode === "tba" && !d.track && <Badge variant="secondary">TBA · afsløres {d.tba_reveal_at ? format(new Date(d.tba_reveal_at), "dd MMM yyyy HH:mm") : "?"}</Badge>}
+                  {d.track_mode === "tba" && !d.track && <Badge variant="secondary">TO BE ANNOUNCED · afsløres {d.tba_reveal_at ? format(new Date(d.tba_reveal_at), "dd MMM yyyy HH:mm") : "?"}</Badge>}
                   {d.track_mode === "poll" && !d.track && <Badge variant="secondary">Baneafstemning · lukker {d.poll_closes_at ? format(new Date(d.poll_closes_at), "dd MMM yyyy HH:mm") : "?"}</Badge>}
                   {d.race_date && <Badge variant="outline">{d.am_race_date ? `${parseServerSetup((league as any)?.server_setup).server1_name}: ` : ""}{format(new Date(d.race_date), "dd MMM yyyy HH:mm")}</Badge>}
                   {d.am_race_date && <Badge variant="outline">{parseServerSetup((league as any)?.server_setup).server2_name}: {format(new Date(d.am_race_date), "dd MMM yyyy HH:mm")}</Badge>}
                   {d.settings?.temperature != null && <Badge variant="outline">{d.settings.temperature}°C</Badge>}
                 </div>
-                {slots.length > 0 && (
+                {d.settings?.weather_mode === "on_day" && <Badge variant="outline" className="gap-1"><CalendarClock className="h-3 w-3" />{weatherOnDayLabel(d.race_date)}</Badge>}
+                {d.settings?.weather_mode !== "on_day" && slots.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
                     {slots.map((key, i) => {
                       const w = WEATHER_BY_KEY[key];
@@ -126,11 +145,10 @@ function AdminDivisions() {
   );
 }
 
-function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup: ServerSetup; leagueId: string; carClass: string | null; category: string | null; onDone: () => void }) {
-  const [protestDelay, setProtestDelay] = useState("");
-  const [protestDuration, setProtestDuration] = useState("");
+function DivisionDialog({ nextOrder, setup, leagueId, carClass, category, onDone }: { nextOrder: number; setup: ServerSetup; leagueId: string; carClass: string | null; category: string | null; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [weatherMode, setWeatherMode] = useState<"slots" | "on_day">("slots");
   const [trackLayout, setTrackLayout] = useState(`0::${LMU_TRACKS[0].layouts[0]}`);
   const [raceDate, setRaceDate] = useState("");
   const [amRaceDate, setAmRaceDate] = useState("");
@@ -149,8 +167,6 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
   const [trackIdxStr, layout] = trackLayout.split("::");
   const track = LMU_TRACKS[Number(trackIdxStr)];
 
-  const setSlot = (i: number, v: WeatherKey) => setWeather((prev) => prev.map((w, idx) => (idx === i ? v : w)));
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const planErr = trackPlanError(plan);
@@ -160,11 +176,11 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
       car_class: carClass, driver_category: category,
       track: track.name, layout,
       race_date: raceDate ? new Date(raceDate).toISOString() : null,
-      protest_open_delay_hours: protestDelay === "" ? null : Number(protestDelay),
-      protest_window_hours: protestDuration === "" ? null : Number(protestDuration),
+      sort_order: nextOrder,
       am_race_date: amRaceDate ? new Date(amRaceDate).toISOString() : null,
       settings: {
         weather,
+        weather_mode: weatherMode,
         temperature,
         event_settings: eventSettings,
       },
@@ -188,7 +204,7 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
     }
     toast.success("Afdeling oprettet");
     setOpen(false); setName(""); setRaceDate(""); setAmRaceDate("");
-    setWeather(Array(WEATHER_SLOT_COUNT).fill("sunny"));
+    setWeather(Array(WEATHER_SLOT_COUNT).fill("sunny")); setWeatherMode("slots");
     setTemperature(22);
     setLobbyCode(""); setLobbyPassword(""); setServerName("");
     setAmLobbyCode(""); setAmLobbyPassword(""); setAmServerName("");
@@ -227,7 +243,6 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
             <Input type="number" min={-20} max={50} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
             <p className="mt-1 text-xs text-muted-foreground">Lufttemperatur for løbet.</p>
           </div>
-          <ProtestTimingFields inherited delay={protestDelay} duration={protestDuration} onDelay={setProtestDelay} onDuration={setProtestDuration} />
           <div className="rounded-md border border-border p-3 space-y-3">
             <p className="text-sm font-semibold">{setup.server1_name}</p>
             <div><Label>Løbsdato & tid · {setup.server1_name}</Label><Input type="datetime-local" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} /></div>
@@ -266,39 +281,52 @@ function DivisionDialog({ setup, leagueId, carClass, category, onDone }: { setup
           </div>
           <p className="-mt-2 text-xs text-muted-foreground">Vises kun for kørere med godkendt profil.</p>
 
-          <div className="space-y-2">
-            <Label>Vejr (5 slots)</Label>
-            <div className="space-y-2">
-              {weather.map((val, i) => {
-                const current = WEATHER_BY_KEY[val];
-                const CurrentIcon = current?.icon;
-                return (
-                  <div key={i} className="flex items-center gap-2">
-                    <span className="w-14 text-xs text-muted-foreground">Slot {i + 1}</span>
-                    {CurrentIcon && <CurrentIcon className="h-4 w-4 text-muted-foreground" />}
-                    <Select value={val} onValueChange={(v) => setSlot(i, v as WeatherKey)}>
-                      <SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {WEATHER_OPTIONS.map((w) => {
-                          const Icon = w.icon;
-                          return (
-                            <SelectItem key={w.key} value={w.key}>
-                              <span className="inline-flex items-center gap-2"><Icon className="h-4 w-4" /> {w.label}</span>
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <WeatherEditor mode={weatherMode} onMode={setWeatherMode} weather={weather} onWeather={setWeather} raceDate={raceDate} />
           <SessionSettingsEditor value={eventSettings} onChange={setEventSettings} />
           <DialogFooter><Button type="submit">Opret</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function WeatherEditor({ mode, onMode, weather, onWeather, raceDate }: { mode: "slots" | "on_day"; onMode: (m: "slots" | "on_day") => void; weather: WeatherKey[]; onWeather: (w: WeatherKey[]) => void; raceDate: string }) {
+  const setSlot = (i: number, v: WeatherKey) => onWeather(weather.map((w, idx) => (idx === i ? v : w)));
+  return (
+    <div className="space-y-2">
+      <Label>Vejr</Label>
+      <Select value={mode} onValueChange={(v) => onMode(v as "slots" | "on_day")}>
+        <SelectTrigger><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="slots">Vælg vejr (5 slots)</SelectItem>
+          <SelectItem value="on_day">{weatherOnDayLabel(raceDate ? new Date(raceDate).toISOString() : null)}</SelectItem>
+        </SelectContent>
+      </Select>
+      {mode === "on_day" ? (
+        <p className="text-xs text-muted-foreground">Deltagerne ser „{weatherOnDayLabel(raceDate ? new Date(raceDate).toISOString() : null)}“ på kalenderkortet.</p>
+      ) : (
+        <div className="space-y-2">
+          {weather.map((val, i) => {
+            const CurrentIcon = WEATHER_BY_KEY[val]?.icon;
+            return (
+              <div key={i} className="flex items-center gap-2">
+                <span className="w-14 text-xs text-muted-foreground">Slot {i + 1}</span>
+                {CurrentIcon && <CurrentIcon className="h-4 w-4 text-muted-foreground" />}
+                <Select value={val} onValueChange={(v) => setSlot(i, v as WeatherKey)}>
+                  <SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {WEATHER_OPTIONS.map((w) => {
+                      const Icon = w.icon;
+                      return <SelectItem key={w.key} value={w.key}><span className="inline-flex items-center gap-2"><Icon className="h-4 w-4" /> {w.label}</span></SelectItem>;
+                    })}
+                  </SelectContent>
+                </Select>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -311,9 +339,13 @@ function toLocalInput(iso: string | null): string {
 }
 
 function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; division: any; onDone: () => void }) {
-  const [protestDelay, setProtestDelay] = useState(String(division.protest_open_delay_hours ?? ""));
-  const [protestDuration, setProtestDuration] = useState(String(division.protest_window_hours ?? ""));
   const [open, setOpen] = useState(false);
+  const [name, setName] = useState<string>(String(division.name ?? ""));
+  const [weatherMode, setWeatherMode] = useState<"slots" | "on_day">(division.settings?.weather_mode === "on_day" ? "on_day" : "slots");
+  const [weather, setWeather] = useState<WeatherKey[]>(() => {
+    const w: WeatherKey[] = Array.isArray(division.settings?.weather) ? division.settings.weather : [];
+    return Array.from({ length: WEATHER_SLOT_COUNT }, (_, i) => w[i] ?? "sunny");
+  });
   const [temperature, setTemperature] = useState<number>(Number(division.settings?.temperature ?? 22));
   const [completed, setCompleted] = useState<boolean>(!!division.settings?.completed);
   const [raceDate, setRaceDate] = useState<string>(toLocalInput(division.race_date ?? null));
@@ -388,11 +420,12 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
     // Ensure stale lobby fields aren't kept in settings
     delete (newSettings as any).lobby_code;
     delete (newSettings as any).lobby_password;
-    const updatePayload: any = { protest_open_delay_hours: protestDelay === "" ? null : Number(protestDelay), protest_window_hours: protestDuration === "" ? null : Number(protestDuration) };
+    if (!name.trim()) return toast.error("Navn mangler");
+    const updatePayload: any = { name: name.trim() };
     if (raceDate) updatePayload.race_date = new Date(raceDate).toISOString();
     else updatePayload.race_date = null;
     updatePayload.am_race_date = amRaceDate ? new Date(amRaceDate).toISOString() : null;
-    const { error: settingsError } = await supabase.rpc("patch_division_settings", { _division: division.id, _patch: { temperature, completed, event_settings: eventSettings } });
+    const { error: settingsError } = await supabase.rpc("patch_division_settings", { _division: division.id, _patch: { temperature, completed, event_settings: eventSettings, weather, weather_mode: weatherMode } });
     if (settingsError) return toast.error(settingsError.message);
     const { error } = await supabase.from("divisions").update(updatePayload).eq("id", division.id);
     if (error) return toast.error(error.message);
@@ -420,6 +453,7 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>Rediger {division.name}</DialogTitle></DialogHeader>
         <form onSubmit={submit} className="space-y-3">
+          <div><Label>Navn</Label><Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></div>
           <div>
             <Label>Bane & layout</Label>
             <Select value={trackLayout} onValueChange={setTrackLayout}>
@@ -442,7 +476,6 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
             <Label>Temperatur (°C)</Label>
             <Input type="number" min={-20} max={50} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
           </div>
-          <ProtestTimingFields inherited delay={protestDelay} duration={protestDuration} onDelay={setProtestDelay} onDuration={setProtestDuration} />
           <div className="rounded-md border border-border p-3 space-y-3">
             <p className="text-sm font-semibold">{setup.server1_name}</p>
             <div><Label>Løbsdato & tid · {setup.server1_name}</Label><Input type="datetime-local" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} /></div>
@@ -485,6 +518,7 @@ function EditDivisionDialog({ setup, division, onDone }: { setup: ServerSetup; d
             <input type="checkbox" checked={completed} onChange={(e) => setCompleted(e.target.checked)} />
             Marker som afsluttet
           </label>
+          <WeatherEditor mode={weatherMode} onMode={setWeatherMode} weather={weather} onWeather={setWeather} raceDate={raceDate} />
           <SessionSettingsEditor value={eventSettings} onChange={setEventSettings} />
           <DialogFooter><Button type="submit">Gem</Button></DialogFooter>
         </form>

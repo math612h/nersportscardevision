@@ -207,7 +207,7 @@ async function loadAnnouncementContext(leagueId: string) {
     .from("divisions")
     .select("name, track, layout, race_date, am_race_date")
     .eq("league_id", league.id as string)
-    .order("race_date", { ascending: true });
+    .order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true });
 
   const opensAtRaw = (league as any).signup_opens_at as string | null;
   const opensAt = opensAtRaw ? new Date(opensAtRaw).getTime() : null;

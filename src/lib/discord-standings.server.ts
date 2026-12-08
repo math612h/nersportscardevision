@@ -70,7 +70,7 @@ export async function buildLeagueStandingsEmbeds(
       .from("divisions")
       .select("id,name,race_date,am_race_date,settings")
       .eq("league_id", leagueId)
-      .order("race_date", { ascending: true, nullsFirst: false }),
+      .order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false }),
     supabaseAdmin
       .from("entries")
       .select("user_id,car_class,car_number,driver_category,withdrawn_at")

@@ -33,7 +33,7 @@ export function DivisionTrackImage({ division, imageMap, alt }: { division: Divi
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-linear-to-br from-primary/30 via-muted to-background">
         <HelpCircle className="h-14 w-14 text-primary" strokeWidth={1.5} />
-        <span className="text-2xl font-black tracking-[0.3em]">TBA</span>
+        <span className="px-2 text-center text-lg font-black tracking-[0.2em]">TO BE ANNOUNCED</span>
       </div>
     );
   }
@@ -59,7 +59,7 @@ export function DivisionTrackImage({ division, imageMap, alt }: { division: Divi
 
 export function trackLabel(division: DivisionTrackFields): string | null {
   const v = divisionTrackDisplay(division);
-  if (v.kind === "tba") return v.revealAt ? `TBA · afsløres ${fmt(v.revealAt)}` : "TBA";
+  if (v.kind === "tba") return v.revealAt ? `TO BE ANNOUNCED · afsløres ${fmt(v.revealAt)}` : "TO BE ANNOUNCED";
   if (v.kind === "poll") {
     if (v.phase === "upcoming") return `Baneafstemning åbner ${fmt(v.opensAt)}`;
     if (v.phase === "open") return `Baneafstemning · lukker ${fmt(v.closesAt)}`;

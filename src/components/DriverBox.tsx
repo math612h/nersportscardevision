@@ -30,7 +30,7 @@ export function DriverBox({ leagueId }: { leagueId: string }) {
       if (!entry || (league as any)?.separate_division_standings) return null;
 
       const [{ data: divisions }, { data: leagueEntries }] = await Promise.all([
-        supabase.from("divisions").select("id,settings,race_date").eq("league_id", leagueId).order("race_date", { ascending: true, nullsFirst: false }),
+        supabase.from("divisions").select("id,settings,race_date").eq("league_id", leagueId).order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false }),
         supabase.from("entries").select("user_id,car_class,driver_category,car_number,withdrawn_at,division_id").eq("league_id", leagueId),
       ]);
       const completed = (divisions ?? []).filter(
