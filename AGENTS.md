@@ -30,3 +30,5 @@
 
 - Result upload options come from `resultUploadOptions` in `league-servers.ts`; combined scope uses `both` with each row retaining its class/server identity, preserving atomic result writes.
 - Team/member deletion uses authenticated `team-discord.functions.ts` mutations with caller RLS and active-lineup checks; Discord cleanup precedes deletion so failed cleanup remains retryable, and failed member deletion restores the role.
+
+- Automatic Elo recompute on league_results is disabled (save timeouts); results stay as history so Elo can be recomputed later.

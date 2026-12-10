@@ -1,0 +1,2 @@
+DROP TRIGGER IF EXISTS trg_recompute_elo_on_results_aiud ON public.league_results;
+COMMENT ON FUNCTION public.trg_recompute_elo_on_results() IS 'DEPRECATED: automatic Elo recompute disabled; results history kept for later recompute';
