@@ -24,6 +24,22 @@ export function serverName(setup: ServerSetup, key: ServerKey) {
   return key === "server2" ? setup.server2_name : setup.server1_name;
 }
 
+export type ResultServerScope = ServerKey | "both";
+export type ResultUploadServer = "pro" | "am" | "both";
+export function resultUploadOptions(setup: ServerSetup) {
+  const options: Array<{ server: ResultUploadServer; scope: ResultServerScope; name: string }> = [
+    { server: "pro", scope: "server1", name: setup.server1_name },
+  ];
+  if (setup.server2_classes.length > 0) options.push(
+    { server: "am", scope: "server2", name: setup.server2_name },
+    { server: "both", scope: "both", name: "Samlet felt" },
+  );
+  return options;
+}
+export function resultInScope(setup: ServerSetup, row: ServerRaceRow, scope: ResultServerScope) {
+  return scope === "both" || serverForResult(setup, row) === scope;
+}
+
 /** Race start for a server; server 2 falls back to the shared date when it has none. */
 export function raceDateFor(div: { race_date?: string | null; am_race_date?: string | null }, key: ServerKey): string | null {
   return key === "server2" ? (div.am_race_date ?? div.race_date ?? null) : (div.race_date ?? null);

@@ -758,7 +758,7 @@ export async function deleteGuildRole(
   roleId: string,
 ): Promise<{ ok: boolean; status: number; message?: string }> {
   const guildId = getEnv("DISCORD_GUILD_ID");
-  const res = await fetch(`${DISCORD_API}/guilds/${guildId}/roles/${roleId}`, {
+  const res = await discordFetch(`${DISCORD_API}/guilds/${guildId}/roles/${roleId}`, {
     method: "DELETE",
     headers: { Authorization: `Bot ${getEnv("DISCORD_BOT_TOKEN")}` },
   });
@@ -819,7 +819,7 @@ export async function editGuildChannel(
 export async function deleteGuildChannel(
   channelId: string,
 ): Promise<{ ok: boolean; status: number; message?: string }> {
-  const res = await fetch(`${DISCORD_API}/channels/${channelId}`, {
+  const res = await discordFetch(`${DISCORD_API}/channels/${channelId}`, {
     method: "DELETE",
     headers: { Authorization: `Bot ${getEnv("DISCORD_BOT_TOKEN")}` },
   });

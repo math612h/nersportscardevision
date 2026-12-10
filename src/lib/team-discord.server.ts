@@ -293,7 +293,7 @@ export async function syncTeamDiscordResourcesCore(teamId: string): Promise<Sync
 export async function deleteTeamDiscordResourcesCore(teamId: string): Promise<{ ok: true; removed: number }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { deleteGuildChannel, deleteGuildRole } = await import("./discord.server");
-  const { data: row } = await supabaseAdmin
+  const { data: row, error } = await supabaseAdmin
     .from("teams")
     .select(
       "discord_role_id, discord_category_id, discord_text_channel_id, discord_voice_channel_id",
@@ -301,17 +301,20 @@ export async function deleteTeamDiscordResourcesCore(teamId: string): Promise<{ 
     .eq("id", teamId)
     .maybeSingle();
   const t = row as Team | null;
+  if (error) throw new Error("Kunne ikke hente teamets Discord-kanaler.");
   if (!t) return { ok: true, removed: 0 };
   let removed = 0;
   for (const id of [t.discord_text_channel_id, t.discord_voice_channel_id, t.discord_category_id]) {
     if (id) {
       const r = await deleteGuildChannel(id);
-      if (r.ok) removed++;
+      if (!r.ok) throw new Error("Discord kunne ikke slette teamets kanaler. Teamet er bevaret; prøv igen.");
+      removed++;
     }
   }
   if (t.discord_role_id) {
     const r = await deleteGuildRole(t.discord_role_id);
-    if (r.ok) removed++;
+    if (!r.ok) throw new Error("Discord kunne ikke slette teamrollen. Teamet er bevaret; prøv igen.");
+    removed++;
   }
   await supabaseAdmin
     .from("teams")

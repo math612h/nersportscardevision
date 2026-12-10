@@ -1,4 +1,5 @@
 import { createFileRoute, useParams, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -23,7 +24,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { LeagueTeamSignupCard, MyLineupInvitations } from "@/components/LeagueTeamSignupCard";
-import { syncTeamDiscordResources } from "@/lib/team-discord.functions";
+import { syncTeamDiscordResources, deleteTeam, removeTeamMember } from "@/lib/team-discord.functions";
 import { DonorFrame } from "@/lib/donation-tier";
 
 
@@ -33,6 +34,10 @@ export const Route = createFileRoute("/teams/$teamId")({
     meta: [
       { title: "Team – LMU Danmark" },
       { property: "og:title", content: "Team – LMU Danmark" },
+      { name: "description", content: "Team, medlemmer og fællesskab i LMU Danmark." },
+      { property: "og:description", content: "Team, medlemmer og fællesskab i LMU Danmark." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "index,follow" },
     ],
     links: [{ rel: "canonical", href: `https://danishenduranceseries.dk/teams/${params.teamId}` }],
@@ -70,6 +75,10 @@ function TeamDetailPage() {
   const { user, isAdmin, loading: authLoading } = useAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const deleteTeamFn = useServerFn(deleteTeam);
+  const removeMemberFn = useServerFn(removeTeamMember);
+  const deleteMutation = useMutation({ mutationFn: deleteTeamFn });
+  const removeMutation = useMutation({ mutationFn: removeMemberFn });
 
 
   const { data: team, isLoading } = useQuery({
@@ -233,17 +242,18 @@ function TeamDetailPage() {
                 variant="outline"
                 size="sm"
                 className="gap-1 text-destructive"
+                disabled={deleteMutation.isPending}
                 onClick={async () => {
                   if (!confirm("Slet team for evigt? Denne handling kan ikke fortrydes.")) return;
-                  if (!confirm("Er du HELT sikker? Teamet og alle dets data slettes permanent.")) return;
-                  const { error } = await (supabase as any).from("teams").delete().eq("id", team.id);
-                  if (error) toastError(error.message);
-                  else {
-                    toast.success("Team slettet");
+                  if (!confirm("Er du HELT sikker? Teamet, Discord-chat, voicekanal og teamrolle slettes permanent.")) return;
+                  try {
+                    await deleteMutation.mutateAsync({ data: { teamId: team.id } });
+                    toast.success("Team og Discord-kanaler slettet");
                     qc.invalidateQueries({ queryKey: ["teams"] });
                     qc.invalidateQueries({ queryKey: ["my-teams"] });
+                    qc.invalidateQueries({ queryKey: ["team", teamId] });
                     navigate({ to: "/teams" });
-                  }
+                  } catch (error) { toastError(error instanceof Error ? error.message : "Teamet kunne ikke slettes."); }
                 }}
               >
                 <Trash2 className="h-4 w-4" /> Slet team{isAdmin && !isOwner ? " (admin)" : ""}
@@ -308,15 +318,15 @@ function TeamDetailPage() {
                       variant="ghost"
                       size="icon"
                       className="text-muted-foreground hover:text-destructive"
+                      disabled={removeMutation.isPending}
                       onClick={async () => {
                         if (!confirm(`Fjern ${name} fra teamet?`)) return;
-                        const { error } = await (supabase as any).from("team_members").delete().eq("id", m.id);
-                        if (error) toastError(error.message);
-                        else {
-                          toast.success("Medlem fjernet");
-                          void syncTeamDiscordResources({ data: { teamId } }).catch(() => {});
+                        try {
+                          await removeMutation.mutateAsync({ data: { teamId, userId: m.user_id } });
+                          toast.success("Medlem og Discord-teamrolle fjernet");
                           qc.invalidateQueries({ queryKey: ["team-members", teamId] });
-                        }
+                          qc.invalidateQueries({ queryKey: ["my-teams"] });
+                        } catch (error) { toastError(error instanceof Error ? error.message : "Medlemmet kunne ikke fjernes."); }
                       }}
                     >
                       <X className="h-4 w-4" />
@@ -456,6 +466,9 @@ function ApplyButton({ teamId, userId }: { teamId: string; userId: string }) {
 }
 
 function LeaveButton({ teamId, userId, onLeft }: { teamId: string; userId: string; onLeft: () => void }) {
+  const qc = useQueryClient();
+  const removeMemberFn = useServerFn(removeTeamMember);
+  const removeMutation = useMutation({ mutationFn: removeMemberFn });
   const { data: lockedTeam } = useQuery({
     queryKey: ["user-locked-team", userId],
     queryFn: async () => {
@@ -469,17 +482,18 @@ function LeaveButton({ teamId, userId, onLeft }: { teamId: string; userId: strin
       variant="outline"
       size="sm"
       className="gap-1"
-      disabled={locked}
+      disabled={locked || removeMutation.isPending}
       title={locked ? "Du er bekræftet på et lineup i en aktiv liga — du kan ikke forlade teamet før ligaen er færdig" : undefined}
       onClick={async () => {
         if (!confirm("Forlad teamet?")) return;
-        const { error } = await (supabase as any).from("team_members").delete().eq("team_id", teamId).eq("user_id", userId);
-        if (error) toastError(error.message);
-        else {
-          toast.success("Du har forladt teamet");
-          void syncTeamDiscordResources({ data: { teamId } }).catch(() => {});
+        try {
+          await removeMutation.mutateAsync({ data: { teamId, userId } });
+          toast.success("Du har forladt teamet og mistet Discord-teamrollen");
+          qc.invalidateQueries({ queryKey: ["team-members", teamId] });
+          qc.invalidateQueries({ queryKey: ["my-teams"] });
+          qc.invalidateQueries({ queryKey: ["teams"] });
           onLeft();
-        }
+        } catch (error) { toastError(error instanceof Error ? error.message : "Du kunne ikke forlade teamet."); }
       }}
     >
       <LogOut className="h-4 w-4" /> {locked ? "Låst til team" : "Forlad team"}

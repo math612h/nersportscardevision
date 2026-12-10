@@ -33,7 +33,7 @@ beforeAll(async()=>{
  CREATE TABLE public.protest_involved(id uuid DEFAULT gen_random_uuid(),protest_id uuid REFERENCES public.protests(id) ON DELETE CASCADE,user_id uuid,driver_name text,response text);
  CREATE TABLE public.league_results(id uuid DEFAULT gen_random_uuid(),user_id uuid,league_id uuid,division_id uuid,round integer,track text,layout text,car_class text,position integer,points numeric,session_type text,laps integer,time_penalty_ms integer,points_penalty numeric,dsq boolean,status text,best_lap_ms integer,car_model text,position_penalty integer);
  `);
- for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings','0042_preserve_server_result_metadata','0043_atomic_server_joiner_points','0044_joiner_result_match_scope','0045_protest_participant_integrity','0046_server_lobby_and_briefing_access','0047_server_briefing_hands','0048_server_safe_settings_updates']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
+ for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings','0042_preserve_server_result_metadata','0043_atomic_server_joiner_points','0044_joiner_result_match_scope','0045_protest_participant_integrity','0046_server_lobby_and_briefing_access','0047_server_briefing_hands','0048_server_safe_settings_updates','0053_combined_result_import']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
  await db.query('INSERT INTO public.profiles(id) VALUES ($1),($2),($3)',[A,B,C]);
  await db.query("INSERT INTO public.user_roles VALUES ($1,'admin'),($2,'steward')",[A,B]);
  await db.query("INSERT INTO public.leagues(id,server_setup) VALUES ($1,$2::jsonb)",[L,JSON.stringify({server1_name:'1. Div',server2_name:'2 + 3. Div',server2_classes:['LMGT3|Am']})]);
@@ -43,6 +43,34 @@ beforeAll(async()=>{
 },30000);
 afterAll(async()=>{ await db.close(); });
 describe('server protest SQL and atomic results',()=>{
+ it('Samlet felt saves both race/quali servers atomically without duplicates on replay',async()=>{
+  await db.exec('BEGIN');
+  try {
+   const race=[result(A,'Pro'),result(B,'Pro'),result(C,'Am')];
+   const quali=race.map(r=>({...r,best_lap_ms:90000}));
+   await db.query("SELECT public.save_server_results($1,'both',$2::jsonb,$3::jsonb,1)",[D,JSON.stringify(race),JSON.stringify(quali)]);
+   await db.query("SELECT public.save_server_results($1,'both',$2::jsonb,$3::jsonb,1)",[D,JSON.stringify(race),JSON.stringify(quali)]);
+   const saved=await scalar('SELECT settings FROM public.divisions WHERE id=$1',[D]) as any;
+   expect(saved.results).toHaveLength(3);
+   expect(saved.quali_results).toHaveLength(3);
+   expect(saved.results.find((r:any)=>r.user_id===C).server_key).toBe('server2');
+   expect(saved.results.find((r:any)=>r.user_id===A).server_key).toBe('server1');
+   expect(await scalar('SELECT count(*)::integer FROM public.league_results WHERE division_id=$1',[D])).toBe(6);
+   await db.query("SELECT public.confirm_server_results($1,'both',true)",[D]);
+   expect(await scalar("SELECT settings->'server_results_confirmed' FROM public.divisions WHERE id=$1",[D])).toEqual({server1:true,server2:true});
+  } finally { await db.exec('ROLLBACK'); }
+ });
+ it('Samlet felt imports persist separately for both sessions without overwriting individual uploads',async()=>{
+  await db.exec('BEGIN');
+  try {
+   for(const key of ['pro_race','am_race','both_race','both_qualifying']) await db.query('SELECT public.save_result_import($1,$2,$3::jsonb)',[D,key,JSON.stringify({fileName:key+'.xml',server:key.startsWith('both')?'both':key.split('_')[0]})]);
+   const imports=await scalar("SELECT settings->'imports' FROM public.divisions WHERE id=$1",[D]) as any;
+   expect(Object.keys(imports).sort()).toEqual(['am_race','both_qualifying','both_race','pro_race']);
+   expect(imports.both_race.server).toBe('both');
+   await caller(B);
+   await expect(db.query("SELECT public.save_result_import($1,'both_race','{}')",[D])).rejects.toThrow('Kun admins');
+  } finally { await db.exec('ROLLBACK'); await caller(A); }
+ });
  it('reports custom name and 1+24 hour window for the participant only',async()=>{
   const ctx=await scalar('SELECT public.protest_context($1)',[D]) as any[];
   expect(ctx).toHaveLength(1); expect(ctx[0].server_name).toBe('1. Div');

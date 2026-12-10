@@ -19,7 +19,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import type { ClassConfig } from "@/lib/tracks";
 import { classDisplayName } from "@/lib/class-display";
-import { parseServerSetup, serverName, serverForResult, serverForClass, type ServerSetup } from "@/lib/league-servers";
+import { parseServerSetup, serverName, serverForResult, serverForClass, resultUploadOptions, resultInScope, type ResultServerScope, type ResultUploadServer, type ServerSetup } from "@/lib/league-servers";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { parseLmuRaceFile, normalizeCarClass, findBestNameMatch } from "@/lib/lmu-parser";
 import { deleteLeagueRaceResults, setResultsConfirmed, setResultsPublished, recalcLeaguePoints, enforceLeagueDnsLimit, ensureLeagueJoinerPoints } from "@/lib/league-results.functions";
@@ -69,7 +69,7 @@ function PostStandingsButton({ leagueId }: { leagueId: string }) {
 
 type SessionKind = "race" | "qualifying";
 
-type ServerKind = "pro" | "am";
+type ServerKind = ResultUploadServer;
 
 type DraftRow = {
   entry_id: string;
@@ -386,7 +386,7 @@ function DivisionEditor({
 
 
   const [rows, setRows] = useState<DraftRow[]>(buildInitial);
-  const [serverScope, setServerScope] = useState<"server1" | "server2">("server1");
+  const [serverScope, setServerScope] = useState<ResultServerScope>("server1");
   const [session, setSession] = useState<SessionKind>("race");
   const [completed, setCompleted] = useState<boolean>(!!division.settings?.completed);
   const [confirmed, setConfirmed] = useState<boolean>(!!division.settings?.results_confirmed);
@@ -399,6 +399,9 @@ function DivisionEditor({
   const [importedFiles, setImportedFiles] = useState<Partial<Record<ServerKind, { fileName: string; matched: number }>>>({});
   const proInputRef = useRef<HTMLInputElement>(null);
   const amInputRef = useRef<HTMLInputElement>(null);
+  const bothInputRef = useRef<HTMLInputElement>(null);
+  const uploadOptions = resultUploadOptions(serverSetup);
+  const scopeLabel = uploadOptions.find(o => o.scope === serverScope)?.name ?? serverSetup.server1_name;
   const pointsFor = (pos: number) => (pos >= 1 && pos <= pointsTable.length ? pointsTable[pos - 1] : 0);
   const deleteResults = useServerFn(deleteLeagueRaceResults);
   const confirmResults = useServerFn(setResultsConfirmed);
@@ -408,12 +411,13 @@ function DivisionEditor({
   const serverLabels: Record<ServerKind, string> = {
     pro: serverName(serverSetup, "server1"),
     am: serverName(serverSetup, "server2"),
+    both: "Samlet felt",
   };
 
   useEffect(() => {
     setRows(buildInitial());
     setCompleted(!!division.settings?.completed);
-    setConfirmed(!!(division.settings?.server_results_confirmed?.[serverScope] ?? division.settings?.results_confirmed));
+    setConfirmed(serverScope === "both" ? !!division.settings?.server_results_confirmed?.server1 && !!division.settings?.server_results_confirmed?.server2 : !!(division.settings?.server_results_confirmed?.[serverScope] ?? division.settings?.results_confirmed));
     setPublished(isResultsPublished(division.settings));
     setImportedInfo(null);
     setImportedFiles({});
@@ -545,7 +549,7 @@ function DivisionEditor({
     fileName: string,
     overrides: Record<string, string>,
   ) => {
-    setServerScope(server === "am" ? "server2" : "server1");
+    setServerScope(server === "both" ? "both" : server === "am" ? "server2" : "server1");
     const parsed = parsedRace.drivers;
     let matched = 0;
     const missing: string[] = [];
@@ -573,12 +577,12 @@ function DivisionEditor({
         if (drove || !matchCandidates.some((c) => c.user_id === userId)) missing.push(p.name);
         continue;
       }
-      if (serverForClass(serverSetup, row.car_class, row.driver_category) !== (server === 'am' ? 'server2' : 'server1')) {
+      if (server !== 'both' && serverForClass(serverSetup, row.car_class, row.driver_category) !== (server === 'am' ? 'server2' : 'server1')) {
         missing.push(p.name); continue;
       }
       if (kind === "race") {
         const racePosition = p.classPosition ?? p.position ?? null;
-        const common = { best_lap_ms: p.bestLapMs ?? null, source_server: server };
+        const common = { best_lap_ms: p.bestLapMs ?? null, source_server: (server === "both" ? (serverForClass(serverSetup, row.car_class, row.driver_category) === "server2" ? "am" : "pro") : server) as "pro" | "am" };
         if (p.finished && p.finishMs != null) {
           updates.set(row.entry_id, { ...common, time_str: msToStr(p.finishMs), laps: p.laps, race_position: racePosition, dnf: false, dns: false });
         } else {
@@ -777,7 +781,7 @@ function DivisionEditor({
       const joinerKeySet = new Set(joinerRowsPrev.map((r) => `${r.user_id}|${r.car_class}`));
 
       for (const r of rows) {
-        if (serverForResult(serverSetup, r) !== serverScope) continue;
+        if (!resultInScope(serverSetup, r, serverScope)) continue;
         const raceBase = parseTimeToMs(r.time_str);
         const raceEff = r.dnf || r.dns || raceBase == null ? null : raceBase + Math.max(0, r.penalty_seconds) * 1000;
         const qBest = parseTimeToMs(r.q_best_str);
@@ -968,7 +972,7 @@ function DivisionEditor({
             </p>
             {(importedFiles.pro || importedFiles.am) && (
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {(["pro", "am"] as ServerKind[]).map((sv) =>
+                {(uploadOptions.map(o => o.server)).map((sv) =>
                   importedFiles[sv] ? (
                     <span key={sv} className="mr-3">
                       {serverLabels[sv]}: <span className="font-mono">{importedFiles[sv]!.fileName}</span> ({importedFiles[sv]!.matched} matchet)
@@ -1052,11 +1056,11 @@ function DivisionEditor({
             >
               <Check className="h-4 w-4" /> {confirming ? "Gemmer…" : confirmed ? "Fjern bekræftelse" : "Bekræft resultater"}
             </Button>
-            <Select value={serverScope} onValueChange={v => {
-              setServerScope(v as "server1" | "server2");
-              setConfirmed(!!division.settings?.server_results_confirmed?.[v]);
-            }}><SelectTrigger className="w-full sm:w-[240px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="server1">{serverLabels.pro}</SelectItem><SelectItem value="server2">{serverLabels.am}</SelectItem></SelectContent></Select>
-            <p className="w-full text-xs text-muted-foreground">Gem og bekræft gælder kun {serverScope === "server1" ? serverLabels.pro : serverLabels.am}. Den anden servers resultater og kendelser bevares.</p>
+            {uploadOptions.length > 1 && <Select value={serverScope} onValueChange={v => {
+              setServerScope(v as ResultServerScope);
+              setConfirmed(v === "both" ? !!division.settings?.server_results_confirmed?.server1 && !!division.settings?.server_results_confirmed?.server2 : !!division.settings?.server_results_confirmed?.[v]);
+            }}><SelectTrigger className="w-full sm:w-[240px]"><SelectValue /></SelectTrigger><SelectContent>{uploadOptions.map(o => <SelectItem key={o.scope} value={o.scope}>{o.name}</SelectItem>)}</SelectContent></Select>}
+            <p className="w-full text-xs text-muted-foreground">Gem og bekræft gælder kun {scopeLabel}. {serverScope === "both" ? "Begge serveres resultater gemmes samlet." : "Andre serveres resultater og kendelser bevares."}</p>
             <input
               ref={proInputRef}
               type="file"
@@ -1079,23 +1083,25 @@ function DivisionEditor({
                 e.target.value = "";
               }}
             />
-            <Button type="button" variant="outline" onClick={() => proInputRef.current?.click()} className="gap-2">
-              <Upload className="h-4 w-4" /> {session === "race" ? "Race-fil" : "Quali-fil"} · {serverLabels.pro}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => amInputRef.current?.click()} className="gap-2">
-              <Upload className="h-4 w-4" /> {session === "race" ? "Race-fil" : "Quali-fil"} · {serverLabels.am}
-            </Button>
+            <input ref={bothInputRef} type="file" accept=".xml,application/xml,text/xml" className="hidden" onChange={e => {
+              const f = e.target.files?.[0];
+              if (f) importXml(f, session, "both");
+              e.target.value = "";
+            }} />
+            {uploadOptions.map(o => <Button key={o.server} type="button" variant="outline" onClick={() => (o.server === "both" ? bothInputRef : o.server === "am" ? amInputRef : proInputRef).current?.click()} className="gap-2">
+              <Upload className="h-4 w-4" /> {session === "race" ? "Race-fil" : "Quali-fil"} · {o.name}
+            </Button>)}
             <Button
               type="button"
               variant="outline"
               disabled={resetting || saving}
               onClick={async () => {
                 const label = session === "race" ? "race" : "quali";
-                if (!confirm(`Slet gemte ${label}-resultater for ${division.name} · ${serverScope === "server1" ? serverLabels.pro : serverLabels.am}?`)) return;
+                if (!confirm(`Slet gemte ${label}-resultater for ${division.name} · ${scopeLabel}?`)) return;
                 setResetting(true);
                 try {
                   const res = await deleteResults({ data: { leagueId: division.league_id, divisionId: division.id, sessionType: session, clearDivisionSettings: session === "race", serverKey: serverScope } });
-                  setRows(prev => prev.map(r => serverForResult(serverSetup,r) !== serverScope ? r : session === "race"
+                  setRows(prev => prev.map(r => !resultInScope(serverSetup,r,serverScope) ? r : session === "race"
                     ? { ...r, time_str: "", laps: null, race_position: null, penalty_seconds: 0, penalty_points: 0, dnf: false, dns: false }
                     : { ...r, q_best_str: "", q_dns: false }));
                   setConfirmed(false);
@@ -1149,13 +1155,13 @@ function DivisionEditor({
         {groupKeys.map((k) => {
           const [cls, cat] = k.split("|");
           const cfg = configs.find((c) => c.car_class === cls && c.driver_category === cat);
-          const groupRows = (preview[k] ?? []).filter(row => serverForResult(serverSetup,row) === serverScope);
+          const groupRows = (preview[k] ?? []).filter(row => resultInScope(serverSetup,row,serverScope));
           if (groupRows.length === 0) return null;
           return (
             <div key={k} className="space-y-2">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold">{cfg ? classDisplayName(cfg) : cls}</h3>
-                <Badge variant="secondary">{serverName(serverSetup,serverScope)}</Badge>
+                <Badge variant="secondary">{scopeLabel}</Badge>
                 {!cfg?.display_name?.trim() && <Badge variant="outline" className="text-[10px]">{cat}</Badge>}
               </div>
               <div className="overflow-x-auto rounded-md border border-border">

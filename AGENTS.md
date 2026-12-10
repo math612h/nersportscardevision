@@ -27,3 +27,6 @@
 
 - Divisions are ordered by `divisions.sort_order` (admin up/down), then race_date, in every league-scoped list, so round numbering follows the admin order.
 - Protest timing is set only on the league form; division forms no longer expose overrides.
+
+- Result upload options come from `resultUploadOptions` in `league-servers.ts`; combined scope uses `both` with each row retaining its class/server identity, preserving atomic result writes.
+- Team/member deletion uses authenticated `team-discord.functions.ts` mutations with caller RLS and active-lineup checks; Discord cleanup precedes deletion so failed cleanup remains retryable, and failed member deletion restores the role.

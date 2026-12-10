@@ -46,3 +46,10 @@
 - [ ] Stripe-saldo ved skæringspunkt: CSV-download via egen files.stripe.com-forbindelse (begrænset live-nøgle, kun Files-læseadgang)
 - [x] Automatisk bogføring af donation/coaching-indbetalinger: klassifikator, bilag, prøvekørsel/genkørsel, daglig synk, tests
 - [ ] Slå automatisk bogføring til — venter på: godkendte og aktive regler, momsbekræftelse og at automatisk bogføring slås til af kassereren
+
+## Upload og teamoprydning
+- [x] Servervalg efter ligaopsætning og Samlet felt til race/quali
+- [x] Sikker teamsletning med Discord-oprydning og rollefjernelse ved udtrædelse
+- [x] Regressionstests og typekontrol — 194 tests bestået, 2 eksisterende tests sprunget over
+- [ ] Browserkontrol — blokeret: lokal forhåndsvisning leverer ingen HTML, heller ikke efter genstart
+- [ ] Rigtig Discord-prøve — afventer et kontrolleret testteam; ingen eksisterende teams, medlemmer eller Discord-kanaler ændret ved kontrollen
