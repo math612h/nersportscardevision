@@ -1,4 +1,4 @@
-import { weatherOnDayLabel } from "@/lib/weather-display";
+import { LiveWeatherReading } from "@/components/LiveWeatherReading";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { parseServerSetup, raceDateForResult, serverForClass, serverName, raceDateFor, hasSplitDates, lastStart, type ServerSetup, type ServerKey } from "@/lib/league-servers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -577,7 +577,12 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
                     {myDate && !completed && (!hasSplitDates(d) || myServer) && <RaceCountdown raceDate={myDate} />}
                     <Badge variant="outline">{leagueSignupCount ?? d.entries?.[0]?.count ?? 0} tilmeldt</Badge>
                   </div>
-                  {(d.settings as any)?.weather_mode === "on_day" && <p className="text-xs text-muted-foreground">Vejr: {weatherOnDayLabel(myDate ?? d.race_date)}</p>}
+                  {(d.settings as any)?.weather_mode === "on_day" && (
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <span>Vejr:</span>
+                      <LiveWeatherReading />
+                    </div>
+                  )}
                   {(d.settings as any)?.weather_mode !== "on_day" && slots.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {slots.map((key, i) => {

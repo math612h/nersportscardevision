@@ -1,8 +1,8 @@
-import { format } from "date-fns";
-import { da } from "date-fns/locale";
+export const LIVE_WEATHER_READING_LABEL = "LIVE Weather Reading";
+export const LIVE_WEATHER_READING_DESCRIPTION =
+  "Vejrudsigten fra banens lokation aflæses på afdelingsdagen og bruges til dagens afdeling. Derfor vises der ikke faste vejrikoner på forhånd.";
 
-/** Text shown when a division's weather is read on race day. */
-export function weatherOnDayLabel(raceDate: string | null | undefined): string {
-  const d = raceDate ? new Date(raceDate) : null;
-  return d && !isNaN(d.getTime()) ? `Aflæses ${format(d, "d. MMMM yyyy", { locale: da })}` : "Aflæses (dato for afdelingen)";
+/** Text shown when a division's weather is read from the track location on race day. */
+export function weatherOnDayLabel(_raceDate?: string | null): string {
+  return LIVE_WEATHER_READING_LABEL;
 }
