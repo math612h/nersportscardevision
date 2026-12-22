@@ -108,8 +108,9 @@ function SignupOpensBanner({ opensAt }: { opensAt: string | null }) {
   const c = useCountdown(target);
   if (!opensAt) {
     return (
-      <div className="rounded-md border border-dashed border-border bg-muted/40 p-3 text-xs text-muted-foreground">
-        Tilmelding er endnu ikke åbnet. En administrator fastsætter en åbningstid.
+      <div className="space-y-1 rounded-md border border-dashed border-border bg-muted/40 p-3 text-sm">
+        <p className="font-medium">Tilmeldingen åbner: To Be Announced</p>
+        <p className="text-xs text-muted-foreground">Du kan se sæsonens indhold her. Tilmelding og kontingentbetaling åbner først, når tilmeldingen åbner.</p>
       </div>
     );
   }

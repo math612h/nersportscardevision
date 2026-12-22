@@ -106,6 +106,12 @@ describe("membership SQL boundaries", () => {
     const row = (await db.query<{ amount_minor: number; period_months: number }>("SELECT amount_minor,period_months FROM public.membership_orders")).rows[0];
     expect(Number(row?.amount_minor)).toBe(15000); expect(row?.period_months).toBe(6);
   });
+  it.each([null, "2099-01-01T00:00:00Z"])("blocks membership checkout before registration opens (%s), even in a published league", async (opensAt) => {
+    await db.exec("UPDATE public.membership_checkout_settings SET enabled=true; UPDATE public.leagues SET membership_required=true,published=true;");
+    await db.query("UPDATE public.leagues SET signup_opens_at=$1", [opensAt]);
+    await expect(db.query(`SELECT public.membership_create_order($1,$2,'live','acct_test')`, [user, league])).rejects.toThrow("lukket");
+    expect((await db.query<{ count: number }>("SELECT count(*)::integer AS count FROM public.membership_orders")).rows[0]?.count).toBe(0);
+  });
   it("ordinary authenticated callers cannot activate or price membership orders", async () => {
     const r = await db.query<{ settle: boolean; reserve: boolean }>(`SELECT has_function_privilege('authenticated','public.membership_settle(uuid,text,text,text,text,uuid,bigint,text)','EXECUTE') AS settle,has_function_privilege('authenticated','public.membership_create_order(uuid,uuid,text,text)','EXECUTE') AS reserve`);
     expect(r.rows[0]).toEqual({ settle: false, reserve: false });

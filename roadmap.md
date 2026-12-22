@@ -53,3 +53,9 @@
 - [x] Regressionstests og typekontrol — 194 tests bestået, 2 eksisterende tests sprunget over
 - [ ] Browserkontrol — blokeret: lokal forhåndsvisning leverer ingen HTML, heller ikke efter genstart
 - [ ] Rigtig Discord-prøve — afventer et kontrolleret testteam; ingen eksisterende teams, medlemmer eller Discord-kanaler ændret ved kontrollen
+
+## To Be Announced for tilmelding
+- [x] Valg ved åbningsdato i ligaoprettelse og redigering
+- [x] Visning på ligasiden med tilmelding og betaling lukket
+- [x] Regressionstests og typekontrol — 30 medlemskabstests bestået, build OK
+- [ ] Browserkontrol af formular og ligaside — lokal forhåndsvisning svarer ikke, heller ikke efter genstart

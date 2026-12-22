@@ -929,15 +929,21 @@ export function LeagueFormWizard({
           {step === 1 && (
             <div className="space-y-3">
               <div className="space-y-1 rounded-md border border-border p-2">
-                <Label>Tilmelding åbner</Label>
-                <Input
-                  type="datetime-local"
-                  value={signupOpensAt}
-                  onChange={(e) => setSignupOpensAt(e.target.value)}
-                />
+                <Label htmlFor="league-signup-opens">Tilmelding åbner</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    id="league-signup-opens"
+                    type="datetime-local"
+                    className="min-w-0 flex-1 basis-56"
+                    value={signupOpensAt}
+                    onChange={(e) => setSignupOpensAt(e.target.value)}
+                  />
+                  <Button type="button" variant={!signupOpensAt ? "default" : "outline"} aria-pressed={!signupOpensAt} onClick={() => setSignupOpensAt("")}>
+                    To Be Announced
+                  </Button>
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  Lad være tom for at holde tilmelding lukket. En nedtælling vises på ligasiden
-                  indtil tidspunktet.
+                  {!signupOpensAt ? "Tilmeldingen åbner: To Be Announced. Sæsonen kan offentliggøres, men tilmelding og kontingentbetaling er lukket, indtil en åbningsdato er nået." : "En nedtælling vises på ligasiden. Tilmelding og kontingentbetaling åbner først på det valgte tidspunkt."}
                 </p>
               </div>
               <label className="flex items-center gap-2 rounded-md border border-border p-2 cursor-pointer">
