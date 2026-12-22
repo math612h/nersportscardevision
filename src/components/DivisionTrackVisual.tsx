@@ -32,8 +32,9 @@ export function DivisionTrackImage({ division, imageMap, alt }: { division: Divi
   if (v.kind === "tba") {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-linear-to-br from-primary/30 via-muted to-background">
-        <HelpCircle className="h-14 w-14 text-primary" strokeWidth={1.5} />
-        <span className="px-2 text-center text-lg font-black tracking-[0.2em]">TO BE ANNOUNCED</span>
+        <HelpCircle className="h-12 w-12 text-primary sm:h-14 sm:w-14" strokeWidth={1.5} />
+        <span className="px-2 text-center text-base font-black tracking-[0.2em] sm:text-lg">TO BE ANNOUNCED</span>
+        {v.revealAt && <span className="px-2 text-center text-xs font-medium text-foreground/80">Afsløres {fmt(v.revealAt)}</span>}
       </div>
     );
   }
