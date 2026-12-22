@@ -59,3 +59,9 @@
 - [x] Visning på ligasiden med tilmelding og betaling lukket
 - [x] Regressionstests og typekontrol — 30 medlemskabstests bestået, build OK
 - [ ] Browserkontrol af formular og ligaside — lokal forhåndsvisning svarer ikke, heller ikke efter genstart
+
+## Sponsorpuljer for præmier
+- [x] Puljer og sponsorvalg i ligaoprettelse/redigering med eksisterende præmier bevaret
+- [x] Sponsoroverskrifter på ligasiden og stabile P1/P2/P3
+- [x] Regressionstests og typekontrol — 8 præmietests bestået, build OK
+- [ ] Browserkontrol på mobil/desktop — blokeret: lokal forhåndsvisning leverer ingen HTML efter genstart; ingen rigtige ligaer ændret

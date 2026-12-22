@@ -56,6 +56,7 @@ export type EventSettings = {
   steering_help?: OnOff;
   auto_clutch?: OnOff;
   briefing_open_minutes_before?: number; // Drivers Briefing åbner X min før race_date
+  prize_pools?: import("./prize-pools").PrizePool[];
   podium_prizes?: string[];
   raffle_prizes?: string[];
 };
