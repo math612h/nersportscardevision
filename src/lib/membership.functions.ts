@@ -84,18 +84,33 @@ export const createMembershipCheckout = createServerFn({ method: "POST" }).middl
       // Preserve the established, confirmed no-sales-VAT setup; do not change financial/tax approvals.
       const { data: tax } = await sb.from("fin_settings").select("vat_confirmed_at,vat_note").eq("id", 1).single();
       if (!tax?.vat_confirmed_at || !tax.vat_note?.includes("uden salgsmoms")) throw new Error("Kontingent kræver kassererens bekræftede momsopsætning.");
-      const session = await stripe.checkout.sessions.create({
+      const params = {
         mode: "payment", ui_mode: "embedded_page", customer: customerId,
         return_url: `${origin.origin}/ligaer/${data.leagueId}?membership_session={CHECKOUT_SESSION_ID}&membership_mode=${data.environment}`,
         expires_at: Math.floor(new Date(order.expires_at).getTime() / 1000),
         line_items: [{ price_data: { currency: "dkk", unit_amount: Number(order.amount_minor), product_data: { name: `Kontingent til LMU Danmark (${order.period_months} måneder)`, metadata: { kind: "membership" } } }, quantity: 1 }],
         metadata, payment_intent_data: { description: "Kontingent til LMU Danmark", metadata },
         managed_payments: { enabled: false },
-      } as any, { idempotencyKey: `membership-${order.id}` });
-      const saved = await sb.from("membership_orders").update({ stripe_session_id: session.id }).eq("id", order.id);
+      };
+      // The key follows the exact parameters, and Stripe is asked for an existing session for
+      // this order first, so a retry after a parameter change can never add a second payment.
+      const { openMembershipSession } = await import("./membership-checkout.server");
+      const { session } = await openMembershipSession(stripe, { orderId: order.id, orderCreatedAt: order.created_at, customerId, params: params as any });
+      // Only one session may be attached to an order; a concurrent request that lost the claim gives way.
+      const saved = await sb.from("membership_orders").update({ stripe_session_id: session.id }).eq("id", order.id).is("stripe_session_id", null).select("id");
       if (saved.error) throw new Error(saved.error.message);
-      if (!session.client_secret) throw new Error("Stripe returnerede ikke en betalingsformular.");
-      return { clientSecret: session.client_secret };
+      let active = session;
+      if (!saved.data?.length) {
+        const { data: current, error: currentError } = await sb.from("membership_orders").select("stripe_session_id").eq("id", order.id).single();
+        if (currentError || !current?.stripe_session_id) throw new Error("Ordren kunne ikke læses.");
+        if (current.stripe_session_id !== session.id) {
+          if (session.status === "open") await stripe.checkout.sessions.expire(session.id);
+          active = await stripe.checkout.sessions.retrieve(current.stripe_session_id);
+        }
+      }
+      if (active.status !== "open") throw new Error("Betalingen er afsluttet eller udløbet. Opdatér siden før du prøver igen.");
+      if (!active.client_secret) throw new Error("Stripe returnerede ikke en betalingsformular.");
+      return { clientSecret: active.client_secret };
     } catch (e) {
       const { getStripeErrorMessage } = await import("./stripe.server");
       return { error: getStripeErrorMessage(e) };
