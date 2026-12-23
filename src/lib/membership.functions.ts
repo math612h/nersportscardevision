@@ -90,7 +90,8 @@ export const createMembershipCheckout = createServerFn({ method: "POST" }).middl
         expires_at: Math.floor(new Date(order.expires_at).getTime() / 1000),
         line_items: [{ price_data: { currency: "dkk", unit_amount: Number(order.amount_minor), product_data: { name: `Kontingent til LMU Danmark (${order.period_months} måneder)`, metadata: { kind: "membership" } } }, quantity: 1 }],
         metadata, payment_intent_data: { description: "Kontingent til LMU Danmark", metadata },
-      }, { idempotencyKey: `membership-${order.id}` });
+        managed_payments: { enabled: false },
+      } as any, { idempotencyKey: `membership-${order.id}` });
       const saved = await sb.from("membership_orders").update({ stripe_session_id: session.id }).eq("id", order.id);
       if (saved.error) throw new Error(saved.error.message);
       if (!session.client_secret) throw new Error("Stripe returnerede ikke en betalingsformular.");
