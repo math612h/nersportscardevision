@@ -4623,6 +4623,7 @@ export type Database = {
         Args: { _category: string; _class: string; _setup: Json }
         Returns: string
       }
+      lmu_game_version_at: { Args: { _at: string }; Returns: string }
       lmu_game_version_sort_key: {
         Args: { _version: string }
         Returns: number[]

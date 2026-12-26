@@ -256,7 +256,7 @@ function LeaderboardPage() {
     return Array.from(bestByDriver.values()).sort((a, b) => a.best_lap_ms - b.best_lap_ms);
   }, [rows, carClass, track, layout, currentVersion, leagueUserIds, leagueClassFilter]);
 
-  const handleFiles = async (files: FileList) => {
+  const handleFiles = async (files: File[]) => {
     if (!user) { toast.error("Log ind for at uploade din egen tid."); return; }
     if (files.length === 0) return;
     setUploading(true);
@@ -278,7 +278,7 @@ function LeaderboardPage() {
       }
       const profiles = (allProfiles ?? []) as Array<{ id: string; lmu_name: string | null }>;
 
-      const all = Array.from(files);
+      const all = files;
       // Filvælgeren på nogle enheder giver hverken korrekt filendelse eller MIME-type.
       // Lad derfor LMU-parseren afgøre, om en almindelig tekstfil er et resultat.
       const xmlFiles = all.filter((f) =>
@@ -298,6 +298,7 @@ function LeaderboardPage() {
       let filesProcessed = 0;
       let filesFailed = 0;
       let filesWithoutMe = 0;
+      let firstFailure: string | null = null;
       const discoveredTracks = new Set<string>();
 
       for (const file of xmlFiles) {
@@ -363,6 +364,10 @@ function LeaderboardPage() {
         } catch (err) {
           console.warn("[leaderboard upload]", file.name, err);
           filesFailed += 1;
+          if (!firstFailure) {
+            const reason = err instanceof Error ? err.message : (err as { message?: string } | null)?.message;
+            firstFailure = `${file.name}: ${reason || "kunne ikke læses"}`;
+          }
         }
       }
 
@@ -381,6 +386,7 @@ function LeaderboardPage() {
       if (totalDuplicates) parts.push(`${totalDuplicates} dublet${totalDuplicates === 1 ? "" : "ter"} sprunget over`);
       if (filesWithoutMe) parts.push(`${filesWithoutMe} uden dig`);
       if (filesFailed) parts.push(`${filesFailed} fejlede`);
+      if (firstFailure) parts.push(firstFailure);
       if (filesProcessed === 0) toast.error(parts.join(" · "));
       else toast.success(parts.join(" · "));
       qc.invalidateQueries({ queryKey: ["leaderboard"] });
@@ -440,8 +446,10 @@ function LeaderboardPage() {
               multiple
               className="hidden"
               onChange={(e) => {
-                if (e.target.files && e.target.files.length) handleFiles(e.target.files);
+                // Kopiér filerne før feltet nulstilles – ellers tømmer browseren listen.
+                const picked = Array.from(e.target.files ?? []);
                 e.target.value = "";
+                if (picked.length) void handleFiles(picked);
               }}
             />
             <input
@@ -453,8 +461,10 @@ function LeaderboardPage() {
               multiple
               className="hidden"
               onChange={(e) => {
-                if (e.target.files && e.target.files.length) handleFiles(e.target.files);
+                // Kopiér filerne før feltet nulstilles – ellers tømmer browseren listen.
+                const picked = Array.from(e.target.files ?? []);
                 e.target.value = "";
+                if (picked.length) void handleFiles(picked);
               }}
             />
             {user ? (
