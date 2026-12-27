@@ -1,3 +1,4 @@
+import { profileConsentFields } from "@/lib/profile-completion";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -37,7 +38,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/profil/")({
-  head: () => ({ meta: [{ title: "Min profil – LMU Danmark" }] }),
+  head: () => ({ meta: [{ title: "Min profil – LMU Danmark" }, { name: "description", content: "Administrér din LMU Danmark-profil, dine samtykker og din konto." }, { property: "og:title", content: "Min profil – LMU Danmark" }, { property: "og:description", content: "Administrér din LMU Danmark-profil, dine samtykker og din konto." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: ProfilePage,
 });
 
@@ -139,7 +140,6 @@ function ProfilePage() {
       return toast.error("Hvis du udfylder adresse, skal vej, postnummer og by alle udfyldes — eller lad alle felter være tomme.");
     }
     if (!acceptsDanish) return toast.error("Bekræft venligst at du kan læse og skrive dansk.");
-    if (!mediaConsent) return toast.error("Du skal acceptere brug af navn/billeder på stream og SoMe.");
     const ageNum = age.trim() === "" ? null : Number(age);
     if (ageNum !== null && (!Number.isFinite(ageNum) || ageNum < 0 || ageNum > 120)) {
       return toast.error("Indtast en gyldig alder.");
@@ -152,8 +152,7 @@ function ProfilePage() {
         lmu_name: lmu,
         bio: bio.trim() || null,
         achievements: achievements.trim() || null,
-        accepts_danish: acceptsDanish,
-        media_consent: mediaConsent,
+        ...profileConsentFields(acceptsDanish, mediaConsent),
       } as never)
       .eq("id", user.id);
     if (error) {
@@ -338,7 +337,7 @@ function ProfilePage() {
                     className="mt-1 h-4 w-4 rounded border-primary"
                   />
                   <span className="text-sm">
-                    Jeg giver tilladelse til, at LMU Danmark må <span className="font-medium">anvende mit navn og eventuelle billeder/klip af mig på stream og sociale medier</span> i forbindelse med ligaens aktiviteter.
+                    Jeg giver tilladelse til, at LMU Danmark må <span className="font-medium">anvende mit navn og eventuelle billeder/klip af mig på stream og sociale medier</span> i forbindelse med ligaens aktiviteter. Samtykket er frivilligt og kan trækkes tilbage her; du kan gemme din profil uden det.
                   </span>
                 </label>
                 <Button type="submit" disabled={saving}>
@@ -772,8 +771,8 @@ function DeleteAccountCard() {
       <CardHeader>
         <CardTitle className="text-destructive">Slet min konto</CardTitle>
         <CardDescription>
-          Sletter din konto og <span className="font-medium">alle</span> tilknyttede data permanent —
-          profil, adresse, race-resultater, ratings, tilmeldinger, teams osv. Handlingen kan ikke fortrydes.
+          Sletter din konto, profil, adresse, løbsresultater, ratings og tilmeldinger permanent.
+          Dine uploadede filer fjernes også. Betalings- og bogføringshistorik samt fælles indhold kan blive bevaret. Handlingen kan ikke fortrydes.
           Se <Link to="/privatlivspolitik" className="underline">privatlivspolitikken</Link>.
         </CardDescription>
       </CardHeader>
@@ -786,7 +785,7 @@ function DeleteAccountCard() {
             <AlertDialogHeader>
               <AlertDialogTitle>Er du helt sikker?</AlertDialogTitle>
               <AlertDialogDescription>
-                Dette sletter <span className="font-medium">permanent</span> din konto og alle tilknyttede data.
+                Dette sletter <span className="font-medium">permanent</span> din konto og dine profildata. Betalings- og bogføringshistorik kan blive bevaret.
                 Skriv <span className="font-mono font-semibold">SLET</span> for at bekræfte.
               </AlertDialogDescription>
             </AlertDialogHeader>

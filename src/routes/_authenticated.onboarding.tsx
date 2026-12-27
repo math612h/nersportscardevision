@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { completeOnboarding } from "@/lib/onboarding.functions";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
-  head: () => ({ meta: [{ title: "Færdiggør din profil – LMU Danmark" }] }),
+  head: () => ({ meta: [{ title: "Færdiggør din profil – LMU Danmark" }, { name: "description", content: "Udfyld din LMU Danmark-profil og vælg dine frivillige samtykker." }, { property: "og:title", content: "Færdiggør din profil – LMU Danmark" }, { property: "og:description", content: "Udfyld din LMU Danmark-profil og vælg dine frivillige samtykker." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: OnboardingPage,
 });
 
@@ -101,7 +101,6 @@ function OnboardingPage() {
       }
     }
     if (!acceptsDanish) return toast.error("Bekræft venligst at du kan læse og skrive dansk.");
-    if (!mediaConsent) return toast.error("Du skal acceptere brug af navn/billeder på stream og SoMe.");
     setSaving(true);
     try {
       await finish({ data: {
@@ -265,7 +264,7 @@ function OnboardingPage() {
                 className="mt-0.5"
               />
               <span className="text-sm">
-                Jeg giver tilladelse til, at LMU Danmark må <span className="font-medium">anvende mit navn og eventuelle billeder/klip af mig på stream og sociale medier</span> i forbindelse med ligaens aktiviteter.
+                Jeg giver tilladelse til, at LMU Danmark må <span className="font-medium">anvende mit navn og eventuelle billeder/klip af mig på stream og sociale medier</span> i forbindelse med ligaens aktiviteter. Samtykket er frivilligt og kan trækkes tilbage her; du kan gemme din profil uden det.
               </span>
             </label>
             <div className="flex items-center justify-between gap-2 pt-2">

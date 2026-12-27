@@ -1,3 +1,4 @@
+import { isProfileComplete } from "@/lib/profile-completion";
 import { createFileRoute, Link, ClientOnly } from "@tanstack/react-router";
 import { parseServerSetup, serverForClass, serverName, raceDateFor, hasSplitDates, type ServerKey } from "@/lib/league-servers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -616,14 +617,7 @@ function ProfileCompletionGate() {
       ]);
       const p = (priv ?? {}) as any;
       const pr = (profile ?? {}) as any;
-      const email = (user?.email ?? "").trim();
-      const hasRealEmail = !!email && !email.endsWith("@no-email.lmudanmark.dk");
-      const complete = !!p.discord_user_id
-        && !!(pr.lmu_name ?? "").trim()
-        && !!(pr.display_name ?? "").trim()
-        && hasRealEmail
-        && pr.accepts_danish === true
-        && pr.media_consent === true;
+      const complete = isProfileComplete(pr, p.discord_user_id, user?.email);
       return { complete };
     },
   });

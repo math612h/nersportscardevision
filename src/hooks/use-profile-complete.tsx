@@ -1,3 +1,4 @@
+import { isProfileComplete } from "@/lib/profile-completion";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,15 +16,8 @@ export function useProfileComplete() {
       ]);
       const p = (priv ?? {}) as any;
       const pr = (profile ?? {}) as any;
-      const email = (user?.email ?? "").trim();
-      const hasRealEmail = !!email && !email.endsWith("@no-email.lmudanmark.dk");
       const discordLinked = !!p.discord_user_id;
-      const complete = discordLinked
-        && !!(pr.lmu_name ?? "").trim()
-        && !!(pr.display_name ?? "").trim()
-        && hasRealEmail
-        && pr.accepts_danish === true
-        && pr.media_consent === true;
+      const complete = isProfileComplete(pr, p.discord_user_id, user?.email);
       return { complete, discordLinked };
     },
   });

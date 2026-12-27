@@ -808,6 +808,13 @@ export type Database = {
             referencedRelation: "divisions"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "division_replays_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
         ]
       }
       division_reserve_offers: {
@@ -1028,7 +1035,15 @@ export type Database = {
           stripe_session_id?: string | null
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "donations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       email_send_log: {
         Row: {
@@ -2961,13 +2976,6 @@ export type Database = {
             referencedRelation: "fin_membership_rates"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "membership_orders_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       message_templates: {
@@ -3769,7 +3777,15 @@ export type Database = {
           updated_at?: string
           website_url?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "sponsors_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       streaming_profile_answers: {
         Row: {
@@ -4440,6 +4456,13 @@ export type Database = {
       }
     }
     Functions: {
+      account_owned_storage_objects: {
+        Args: { _user_id: string }
+        Returns: {
+          bucket_id: string
+          name: string
+        }[]
+      }
       admin_find_user_id_by_email: { Args: { _email: string }; Returns: string }
       admin_list_cron_jobs: {
         Args: Record<PropertyKey, never>

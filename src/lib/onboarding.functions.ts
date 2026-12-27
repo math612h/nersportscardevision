@@ -1,3 +1,4 @@
+import { profileConsentFields } from "@/lib/profile-completion";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -42,15 +43,13 @@ export const completeOnboarding = createServerFn({ method: "POST" })
     }
 
     if (!data.accepts_danish) throw new Error("Du skal bekræfte at du kan læse og skrive dansk.");
-    if (!data.media_consent) throw new Error("Du skal acceptere brug af navn/billeder på stream og SoMe.");
 
     const { error } = await supabaseAdmin
       .from("profiles")
       .update({
         display_name: data.display_name,
         lmu_name: data.lmu_name,
-        accepts_danish: true,
-        media_consent: true,
+        ...profileConsentFields(data.accepts_danish, data.media_consent),
       } as never)
       .eq("id", context.userId);
     if (error) throw new Error(error.message);

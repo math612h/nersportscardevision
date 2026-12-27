@@ -393,6 +393,34 @@
       "when": 1798308381920,
       "tag": "0055_leaderboard_fill_missing_game_version",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798415082936,
+      "tag": "0056_account_deletion_safe_cascades",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798415154814,
+      "tag": "0057_account_deletion_rating_aliases",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798415290132,
+      "tag": "0058_account_deletion_owned_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798415356042,
+      "tag": "0059_account_deletion_unlinked_profile_data",
+      "breakpoints": true
     }
   ]
 }

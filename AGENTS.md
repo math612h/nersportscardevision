@@ -32,3 +32,5 @@
 - Team/member deletion uses authenticated `team-discord.functions.ts` mutations with caller RLS and active-lineup checks; Discord cleanup precedes deletion so failed cleanup remains retryable, and failed member deletion restores the role.
 
 - Automatic Elo recompute on league_results is disabled (save timeouts); results stay as history so Elo can be recomputed later.
+
+- Profile completion uses `profile-completion.ts`; media consent is stored independently, never required for access. Account deletion stays caller-authenticated via the Auth Admin API; rating refreshes skip deleted users and financial snapshots must not cascade away.

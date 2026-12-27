@@ -65,3 +65,9 @@
 - [x] Sponsoroverskrifter på ligasiden og stabile P1/P2/P3
 - [x] Regressionstests og typekontrol — 8 præmietests bestået, build OK
 - [ ] Browserkontrol på mobil/desktop — blokeret: lokal forhåndsvisning leverer ingen HTML efter genstart; ingen rigtige ligaer ændret
+
+## Frivilligt samtykke og kontosletning
+- [x] Frivilligt mediesamtykke i profil, oprettelse og alle adgangskontroller
+- [x] Sikker kontosletning med resultater/tider og bevaret betalingshistorik
+- [x] Regressionstests og typekontrol
+- [ ] Browserkontrol af profilgemning og rigtig kontosletning — lokal forhåndsvisning leverer ingen HTML, også efter genstart; ingen rigtige konti eller uploads ændret ved tests

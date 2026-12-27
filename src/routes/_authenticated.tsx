@@ -1,3 +1,4 @@
+import { isProfileComplete } from "@/lib/profile-completion";
 import { createFileRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,18 +33,9 @@ function Gate() {
       const p = (priv ?? {}) as { discord_user_id?: string | null; address?: string | null; postal_code?: string | null; city?: string | null };
       const pr = (profile ?? {}) as { display_name?: string | null; lmu_name?: string | null; accepts_danish?: boolean | null; media_consent?: boolean | null };
       const discordLinked = !!p.discord_user_id;
-      const lmu = (pr.lmu_name ?? "").trim();
-      const name = (pr.display_name ?? "").trim();
-      const accepts = pr.accepts_danish === true;
-      const mediaConsent = pr.media_consent === true;
-      const address = (p.address ?? "").trim();
-      const postal = (p.postal_code ?? "").trim();
-      const city = (p.city ?? "").trim();
-      const email = (user?.email ?? "").trim();
-      const hasRealEmail = !!email && !email.endsWith("@no-email.lmudanmark.dk");
       return {
         discordLinked,
-        complete: discordLinked && !!lmu && !!name && hasRealEmail && accepts && mediaConsent,
+        complete: isProfileComplete(pr, p.discord_user_id, user?.email),
       };
     },
   });
