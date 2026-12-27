@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const HOST_SESSION_CHANNEL_ID = "1516157149443657930";
+export const HOST_SESSION_MEMBER_ROLE_ID = "1542536891486965962";
 
 const ANCHOR_TEXT = [
   "🎮 **Del din hosted session**",

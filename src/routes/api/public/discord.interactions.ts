@@ -769,7 +769,7 @@ export const Route = createFileRoute("/api/public/discord/interactions")({
                   }
                 }
 
-                const { HOST_SESSION_CHANNEL_ID } = await import("@/lib/discord-host-session.functions");
+                const { HOST_SESSION_CHANNEL_ID, HOST_SESSION_MEMBER_ROLE_ID } = await import("@/lib/discord-host-session.functions");
                 const hosterMention = discordUserId ? `<@${discordUserId}>` : "Et medlem";
                 const serverName = (values.server_name ?? "").slice(0, 80);
                 const serverCode = (values.server_code ?? "").slice(0, 40);
@@ -788,7 +788,7 @@ export const Route = createFileRoute("/api/public/discord/interactions")({
                 ].filter(Boolean).join("\n");
 
                 const { sendDiscordChannelMessage } = await import("@/lib/discord.server");
-                const res = await sendDiscordChannelMessage(HOST_SESSION_CHANNEL_ID, content);
+                const res = await sendDiscordChannelMessage(HOST_SESSION_CHANNEL_ID, content, [HOST_SESSION_MEMBER_ROLE_ID]);
                 if (!res.ok) {
                   await editReply(`Kunne ikke poste session (${res.status}).`);
                   return;
