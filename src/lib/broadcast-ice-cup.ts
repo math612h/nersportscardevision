@@ -1,9 +1,10 @@
 // Pure helpers for the public ICE Cup broadcast endpoint.
 // No database access here so the mapping logic can be unit-tested.
 
-// Ligaen som broadcast-feedet dækker. Endpointets sti bevares af hensyn til
-// eksisterende broadcast-opsætning, men datakilden er Pre-Season Shakedown.
-export const ICE_CUP_LEAGUE_NAME_MATCH = "shakedown";
+import type { ClassDisplayConfig } from "@/lib/class-display";
+
+// Ligaen som broadcast-feedet dækker (nyeste udgivne ICE Cup-sæson).
+export const ICE_CUP_LEAGUE_NAME_MATCH = "ice cup";
 
 export type BroadcastClass = {
   id: string;
@@ -25,6 +26,33 @@ export const BROADCAST_CLASSES: BroadcastClass[] = [
 
 export function classNameFor(id: string): string {
   return BROADCAST_CLASSES.find((c) => c.id === id)?.name ?? id;
+}
+
+function customClassNameFor(
+  id: string,
+  classConfigs?: ClassDisplayConfig[],
+): string | null {
+  if (!classConfigs?.length) return null;
+  for (const cfg of classConfigs) {
+    const lmuClass = normalizeLmuClass(cfg.car_class);
+    if (!lmuClass) continue;
+    if (broadcastClassId(lmuClass, cfg.driver_category) === id) {
+      const custom = cfg.display_name?.trim();
+      if (custom) return custom;
+    }
+  }
+  return null;
+}
+
+export function buildBroadcastClasses(
+  entries: BroadcastEntry[],
+  classConfigs?: ClassDisplayConfig[],
+): BroadcastClass[] {
+  const usedClasses = new Set(entries.map((e) => e.broadcastClass));
+  return BROADCAST_CLASSES.filter((c) => usedClasses.has(c.id)).map((c) => ({
+    ...c,
+    name: customClassNameFor(c.id, classConfigs) ?? c.name,
+  }));
 }
 
 export type RawEntry = {
@@ -93,6 +121,7 @@ export function buildEntries(
     nameByUser: Map<string, string>;
     avatarByUser: Map<string, string | null>;
     teamNameById: Map<string, string>;
+    classConfigs?: ClassDisplayConfig[];
   },
 ): BroadcastEntry[] {
   const out: BroadcastEntry[] = [];
@@ -110,7 +139,7 @@ export function buildEntries(
       lmuClass,
       broadcastClass: bc,
       classId: bc,
-      className: classNameFor(bc),
+      className: customClassNameFor(bc, ctx.classConfigs) ?? classNameFor(bc),
       teamId: e.team_id ?? null,
       teamName: e.team_id ? (ctx.teamNameById.get(e.team_id) ?? null) : null,
       avatarUrl: ctx.avatarByUser.get(e.user_id) ?? null,

@@ -2,7 +2,7 @@ import { PrizePoolsEditor } from "@/components/PrizePoolsEditor";
 import { ProtestTimingFields } from '@/components/ProtestTimingFields';
 import { useMemo, useRef, useState } from "react";
 import { parseServerSetup, classKey, type ServerSetup } from "@/lib/league-servers";
-import { classDisplayName } from "@/lib/class-display";
+import { classDisplayName, validateClassConfigs } from "@/lib/class-display";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -81,18 +81,7 @@ function emptyConfig(): ClassConfig {
 }
 
 function validateConfigs(configs: ClassConfig[]): string | null {
-  if (configs.length === 0) return "Tilføj mindst én bilklasse.";
-  for (const c of configs) {
-    if (!c.car_class || !c.driver_category) return "Udfyld klasse og kategori.";
-    if (
-      !Number.isInteger(c.number_from) ||
-      !Number.isInteger(c.number_to) ||
-      c.number_from < 1 ||
-      c.number_to < c.number_from
-    )
-      return "Ugyldigt nummerinterval.";
-  }
-  return null;
+  return validateClassConfigs(configs);
 }
 
 function toLocalInput(iso: string | null | undefined): string {

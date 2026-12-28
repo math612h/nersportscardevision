@@ -1,11 +1,14 @@
 import { describe, it, expect } from "vitest";
 import {
+  buildBroadcastClasses,
   buildEntries,
   broadcastClassId,
+  ICE_CUP_LEAGUE_NAME_MATCH,
   isPublicEntry,
   normalizeLmuClass,
   type RawEntry,
 } from "@/lib/broadcast-ice-cup";
+import { validateClassConfigs } from "@/lib/class-display";
 
 const ctx = {
   approvedByUser: new Map([
@@ -82,5 +85,54 @@ describe("ice-cup broadcast payload", () => {
   it("matches LMU live data on carNumber + lmuClass", () => {
     const e = buildEntries(rows, ctx)[0]!;
     expect(`${e.carNumber}|${e.lmuClass}`).toBe("30|LMGT3");
+  });
+
+  it("targets ICE Cup and uses custom division display names in entries and classes", () => {
+    expect(ICE_CUP_LEAGUE_NAME_MATCH).toBe("ice cup");
+    const classConfigs = [
+      { car_class: "Hypercar", driver_category: "Open", display_name: "Hypercar 1.Division" },
+      { car_class: "LMGT3", driver_category: "Pro", display_name: "LMGT3 1.Division" },
+      { car_class: "LMGT3", driver_category: "Am", display_name: "LMGT3 2.Division" },
+      { car_class: "LMGT3", driver_category: "Open", display_name: "LMGT3 3.Division" },
+    ];
+    const divRows: RawEntry[] = [
+      { user_id: "u1", driver_name: "A", car_number: 1, car_class: "Hypercar", driver_category: "Open", waitlist: false, team_id: null },
+      { user_id: "u1", driver_name: "B", car_number: 100, car_class: "LMGT3", driver_category: "Pro", waitlist: false, team_id: null },
+      { user_id: "u1", driver_name: "C", car_number: 200, car_class: "LMGT3", driver_category: "Am", waitlist: false, team_id: null },
+      { user_id: "u1", driver_name: "D", car_number: 300, car_class: "LMGT3", driver_category: "Open", waitlist: false, team_id: null },
+    ];
+    const entries = buildEntries(divRows, { ...ctx, classConfigs });
+    expect(entries.map((e) => [e.classId, e.className])).toEqual([
+      ["hypercar", "Hypercar 1.Division"],
+      ["lmgt3-pro", "LMGT3 1.Division"],
+      ["lmgt3-am", "LMGT3 2.Division"],
+      ["lmgt3", "LMGT3 3.Division"],
+    ]);
+    const classes = buildBroadcastClasses(entries, classConfigs);
+    expect(classes.map((c) => [c.id, c.name])).toEqual([
+      ["hypercar", "Hypercar 1.Division"],
+      ["lmgt3", "LMGT3 3.Division"],
+      ["lmgt3-pro", "LMGT3 1.Division"],
+      ["lmgt3-am", "LMGT3 2.Division"],
+    ]);
+  });
+});
+
+describe("validateClassConfigs", () => {
+  it("rejects duplicate car_class + driver_category pairs", () => {
+    const err = validateClassConfigs([
+      { car_class: "LMGT3", driver_category: "Open", number_from: 100, number_to: 199 },
+      { car_class: "LMGT3", driver_category: "Open", number_from: 200, number_to: 299 },
+    ]);
+    expect(err).toContain("LMGT3 · Open");
+  });
+
+  it("allows distinct categories within the same car_class", () => {
+    const err = validateClassConfigs([
+      { car_class: "LMGT3", driver_category: "Pro", number_from: 100, number_to: 199 },
+      { car_class: "LMGT3", driver_category: "Am", number_from: 200, number_to: 299 },
+      { car_class: "LMGT3", driver_category: "Open", number_from: 300, number_to: 399 },
+    ]);
+    expect(err).toBeNull();
   });
 });

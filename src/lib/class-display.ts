@@ -26,3 +26,30 @@ export function classDisplayNameFor(
   );
   return config ? classDisplayName(config) : fallbackClassName(carClass, category);
 }
+
+export type ClassConfigBounds = ClassDisplayConfig & {
+  number_from: number;
+  number_to: number;
+};
+
+/** Validate league class configs, rejecting duplicate car_class + driver_category pairs. */
+export function validateClassConfigs(configs: ClassConfigBounds[]): string | null {
+  if (configs.length === 0) return "Tilføj mindst én bilklasse.";
+  const seen = new Set<string>();
+  for (const c of configs) {
+    if (!c.car_class || !c.driver_category) return "Udfyld klasse og kategori.";
+    const key = `${c.car_class.trim().toLowerCase()}|${c.driver_category.trim().toLowerCase()}`;
+    if (seen.has(key)) {
+      return `Klassen ${c.car_class} · ${c.driver_category} er tilføjet mere end én gang. Brug en unik kategori til hver division.`;
+    }
+    seen.add(key);
+    if (
+      !Number.isInteger(c.number_from) ||
+      !Number.isInteger(c.number_to) ||
+      c.number_from < 1 ||
+      c.number_to < c.number_from
+    )
+      return "Ugyldigt nummerinterval.";
+  }
+  return null;
+}

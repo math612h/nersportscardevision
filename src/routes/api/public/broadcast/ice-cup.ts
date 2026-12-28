@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  BROADCAST_CLASSES,
+  buildBroadcastClasses,
   buildEntries,
   ICE_CUP_LEAGUE_NAME_MATCH,
   type RawEntry,
 } from "@/lib/broadcast-ice-cup";
+import type { ClassDisplayConfig } from "@/lib/class-display";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/api/public/broadcast/ice-cup")({
 
           const { data: league, error: lErr } = await supabaseAdmin
             .from("leagues")
-            .select("id, name, published")
+            .select("id, name, published, class_configs")
             .ilike("name", `%${ICE_CUP_LEAGUE_NAME_MATCH}%`)
             .eq("published", true)
             .order("created_at", { ascending: false })
@@ -81,19 +82,22 @@ export const Route = createFileRoute("/api/public/broadcast/ice-cup")({
           const teamNameById = new Map<string, string>();
           for (const t of teams ?? []) teamNameById.set(t.id, t.name);
 
+          const classConfigs = Array.isArray(league.class_configs)
+            ? (league.class_configs as ClassDisplayConfig[])
+            : undefined;
+
           const entries = buildEntries(rows, {
             approvedByUser,
             nameByUser,
             avatarByUser,
             teamNameById,
+            ...(classConfigs ? { classConfigs } : {}),
           });
-
-          const usedClasses = new Set(entries.map((e) => e.broadcastClass));
 
           return Response.json(
             {
               championship: { id: league.id, name: league.name },
-              classes: BROADCAST_CLASSES.filter((c) => usedClasses.has(c.id)),
+              classes: buildBroadcastClasses(entries, classConfigs),
               entries,
             },
             { status: 200, headers: CORS },
