@@ -421,6 +421,13 @@
       "when": 1798415356042,
       "tag": "0059_account_deletion_unlinked_profile_data",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798478173708,
+      "tag": "0060_league_category_lock_at",
+      "breakpoints": true
     }
   ]
 }

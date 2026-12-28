@@ -2771,6 +2771,7 @@ export type Database = {
           car_lock_at: string | null
           car_lock_never: boolean
           card_image_url: string | null
+          category_lock_at: string | null
           class_configs: NonNullable<Json>
           created_at: string
           created_by: string | null
@@ -2806,6 +2807,7 @@ export type Database = {
           car_lock_at?: string | null
           car_lock_never?: boolean
           card_image_url?: string | null
+          category_lock_at?: string | null
           class_configs?: NonNullable<Json>
           created_at?: string
           created_by?: string | null
@@ -2840,6 +2842,7 @@ export type Database = {
           car_lock_at?: string | null
           car_lock_never?: boolean
           card_image_url?: string | null
+          category_lock_at?: string | null
           class_configs?: NonNullable<Json>
           created_at?: string
           created_by?: string | null

@@ -33,6 +33,7 @@ import { aggregateStandings, compareStandings } from "@/lib/league-standings";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { classDisplayName, classDisplayNameFor } from "@/lib/class-display";
 import { resignupLockedCar, type PreviousEntry, type CarLockSettings } from "@/lib/resignup-car-lock";
+import { formatCategoryLockNotice } from "@/lib/category-lock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -256,7 +257,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
     queryFn: async () => {
       const { data, error } = await supabase
         .from("leagues")
-        .select("id,name,description,banner_url,car_class,driver_category,class_configs,is_offseason,event_settings,signup_opens_at,approved_only,briefing_required,separate_division_standings,published,protest_tickets_per_season,teams_allowed,membership_required,server_setup")
+        .select("id,name,description,banner_url,car_class,driver_category,class_configs,is_offseason,event_settings,signup_opens_at,approved_only,briefing_required,separate_division_standings,published,protest_tickets_per_season,teams_allowed,membership_required,server_setup,category_lock_at")
         .eq("id", leagueId)
         .single();
       if (error) throw error;
@@ -449,7 +450,7 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
           <SignupOpensBanner opensAt={(league as any)?.signup_opens_at ?? null} />
 
           <div className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-1.5">
               {league && (
                 <SignupDialog
                   leagueId={leagueId}
@@ -459,6 +460,15 @@ export function LeagueDetail({ view = "overview" }: { view?: LeaguePublicView })
                   membershipRequired={!!league.membership_required}
                 />
               )}
+              {(() => {
+                const notice = formatCategoryLockNotice(league?.category_lock_at);
+                return notice ? (
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    <span>{notice}</span>
+                  </p>
+                ) : null;
+              })()}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <RulesButton leagueId={leagueId} />

@@ -499,6 +499,23 @@ function CarLockEditor({
   );
 }
 
+function CategoryLockEditor({ at, onAt }: { at: string; onAt: (v: string) => void }) {
+  return (
+    <div className="space-y-2 rounded-md border border-border p-2">
+      <Label>Lås af divisionsfordeling</Label>
+      <div>
+        <Label className="text-xs">Lås divisionsfordeling fra og med</Label>
+        <Input type="datetime-local" value={at} onChange={(e) => onAt(e.target.value)} />
+        <p className="mt-1 text-xs text-muted-foreground">
+          Vælg dato og tid for, hvornår kørere stopper med at blive rykket mellem divisioner ved nye
+          tilmeldinger. Datoen vises under tilmeldingsknappen, og bil-låsen gælder stadig separat.
+          Lad være tom for at følge bil-låsen.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 // ---------- main wizard ----------
 
 type Mode = "create" | "edit";
@@ -557,6 +574,7 @@ export function LeagueFormWizard({
   );
   const [carLockNever, setCarLockNever] = useState<boolean>(!!initial.car_lock_never);
   const [carLockAt, setCarLockAt] = useState<string>(toLocalInput(initial.car_lock_at));
+  const [categoryLockAt, setCategoryLockAt] = useState<string>(toLocalInput(initial.category_lock_at));
 
   const [separateDivisionStandings, setSeparateDivisionStandings] = useState<boolean>(
     !!initial.separate_division_standings,
@@ -663,6 +681,7 @@ export function LeagueFormWizard({
       standings_channel_id: standingsChannelId.trim() || null,
       car_lock_never: carLockNever,
       car_lock_at: carLockNever ? null : carLockAt ? new Date(carLockAt).toISOString() : null,
+      category_lock_at: categoryLockAt ? new Date(categoryLockAt).toISOString() : null,
       published: publish,
     };
 
@@ -1000,6 +1019,7 @@ export function LeagueFormWizard({
                 onNever={setCarLockNever}
                 onAt={setCarLockAt}
               />
+              <CategoryLockEditor at={categoryLockAt} onAt={setCategoryLockAt} />
               <DriverAidsEditor value={eventSettings} onChange={setEventSettings} />
               <PrizePoolsEditor value={eventSettings} onChange={setEventSettings} />
 
