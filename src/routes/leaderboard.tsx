@@ -388,7 +388,7 @@ function LeaderboardPage() {
       const parts: string[] = [];
       parts.push(`${filesProcessed}/${xmlFiles.length} fil${xmlFiles.length === 1 ? "" : "er"} behandlet`);
       parts.push(`${totalInserted} ny${totalInserted === 1 ? "" : "e"} tid${totalInserted === 1 ? "" : "er"}`);
-      if (totalDuplicates) parts.push(`${totalDuplicates} dublet${totalDuplicates === 1 ? "" : "ter"} sprunget over`);
+      if (totalDuplicates) parts.push(`${totalDuplicates} sprunget over (allerede uploadet eller urealistisk tid)`);
       if (filesWithoutMe) parts.push(`${filesWithoutMe} uden dig`);
       if (filesFailed) parts.push(`${filesFailed} fejlede`);
       if (firstFailure) parts.push(firstFailure);

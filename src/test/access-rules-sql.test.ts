@@ -67,6 +67,7 @@ team_invitations(id uuid,team_id uuid,user_id uuid,invited_by uuid,status text,r
     CREATE FUNCTION public.validate_analytics_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
     CREATE TRIGGER v BEFORE INSERT ON public.analytics_events FOR EACH ROW EXECUTE FUNCTION public.validate_analytics_event();`);
   await db.exec(readFileSync("drizzle/migrations/0062_security_scan_access_rules.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0063_tighten_leaderboard_plausibility.sql", "utf8"));
   await db.exec(`INSERT INTO public.user_roles VALUES('${ADMIN}','admin');
     INSERT INTO public.profiles VALUES('${ME}','Mig',true);
     INSERT INTO public.chat_groups VALUES('${G1}','Min','${OTHER}'),('${G2}','Privat','${OTHER}');
@@ -146,5 +147,16 @@ describe("direct data access rules", () => {
     const lap = (ms: number) => `INSERT INTO public.leaderboard_times(user_id,track,car_class,best_lap_ms,source,uploaded_by) VALUES('${ME}','Spa','LMGT3',${ms},'admin','${ME}') RETURNING source`;
     expect(await as(ME, lap(60000), rivals)).toEqual([]);
     expect(await as(ME, lap(98000), rivals)).toEqual([{ source: "user" }]);
+  });
+  it("compares member laps only with times other members uploaded, and with other classes when the class is thin", async () => {
+    const rows = (uploader: (i: number) => string, base: number) => [0, 1, 2, 3, 4].map((i) => `INSERT INTO public.leaderboard_times(user_id,track,car_class,best_lap_ms,source,uploaded_by) VALUES('${id(80 + i)}','Spa','LMGT3',${base + i * 500},'admin','${uploader(i)}');`).join("");
+    const lap = (carClass: string, ms: number) => `INSERT INTO public.leaderboard_times(user_id,track,car_class,best_lap_ms,source,uploaded_by) VALUES('${ME}','Spa','${carClass}',${ms},'user','${ME}') RETURNING best_lap_ms`;
+    const honest = rows((i) => id(80 + i), 100000);
+    // Fast times planted by the same uploader do not lower the bar.
+    const planted = honest + rows(() => ME, 90000);
+    expect(await as(ME, lap("LMGT3", 85000), planted)).toEqual([]);
+    // Nobody has driven this class here yet: a faster class is fine, an impossible lap is not.
+    expect(await as(ME, lap("Hypercar", 87000), honest)).toEqual([{ best_lap_ms: 87000 }]);
+    expect(await as(ME, lap("Hypercar", 60000), honest)).toEqual([]);
   });
 });
