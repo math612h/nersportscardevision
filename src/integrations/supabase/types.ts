@@ -165,6 +165,36 @@ export type Database = {
           },
         ]
       }
+      briefing_removals: {
+        Row: {
+          division_id: string
+          removed_at: string
+          server_key: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          division_id: string
+          removed_at?: string
+          server_key: string
+          user_id: string
+        }
+        Update: {
+          division_id?: string
+          removed_at?: string
+          server_key?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "briefing_removals_division_id_fkey"
+            columns: ["division_id"]
+            isOneToOne: false
+            referencedRelation: "divisions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       broadcast_live_state: {
         Row: {
           announced_at: string | null
@@ -4697,6 +4727,7 @@ export type Database = {
         }
         Returns: number
       }
+      my_media_consent: { Args: Record<PropertyKey, never>; Returns: boolean }
       my_membership_active: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -4734,6 +4765,15 @@ export type Database = {
         Returns: Json
       }
       protest_context: { Args: { _division: string }; Returns: Json }
+      protest_nameable_drivers: {
+        Args: { _division: string; _honor_absence: boolean; _server: string }
+        Returns: {
+          car_class: string
+          driver_category: string
+          driver_name: string
+          user_id: string
+        }[]
+      }
       protest_participants: {
         Args: { _division: string; _server: string }
         Returns: {

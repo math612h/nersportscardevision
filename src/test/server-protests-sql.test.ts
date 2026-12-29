@@ -20,7 +20,8 @@ beforeAll(async()=>{
  CREATE TABLE public.leagues(id uuid PRIMARY KEY,class_configs jsonb DEFAULT '[]',server_setup jsonb DEFAULT '{}',published boolean DEFAULT true,protest_tickets_per_season integer DEFAULT 3,points_system jsonb DEFAULT '{"points_per_position":[25,20,16],"min_finish_percent":70}');
  CREATE TABLE public.divisions(id uuid PRIMARY KEY,league_id uuid,name text,track text DEFAULT 'Spa',layout text,race_date timestamptz,am_race_date timestamptz,settings jsonb DEFAULT '{}');
  CREATE TABLE public.entries(id uuid DEFAULT gen_random_uuid(),league_id uuid,division_id uuid,user_id uuid,driver_name text,car_class text,driver_category text,waitlist boolean DEFAULT false,created_at timestamptz DEFAULT now()-interval '30 days',withdrawn_at timestamptz);
- CREATE TABLE public.division_absences(division_id uuid,user_id uuid);
+ CREATE TABLE public.division_absences(division_id uuid,user_id uuid,reason text,created_at timestamptz DEFAULT now());
+ ALTER TABLE public.division_absences ENABLE ROW LEVEL SECURITY; GRANT USAGE ON SCHEMA auth,private,public TO authenticated; GRANT ALL ON public.division_absences TO authenticated;
  CREATE TABLE public.protests(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),division_id uuid,submitted_by uuid,description text,lap_number integer,corner text,video_url text,involved_drivers text,status text DEFAULT 'open',created_at timestamptz DEFAULT now(),verdict_outcome text,verdict_details jsonb,verdict_reason text,ruled_by uuid,ruled_at timestamptz);
  CREATE FUNCTION public.is_steward(uid uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT private.has_role(uid,'steward') $$;
  CREATE TABLE public.league_team_entries(id uuid PRIMARY KEY,league_id uuid,car_class text,status text);
@@ -33,7 +34,7 @@ beforeAll(async()=>{
  CREATE TABLE public.protest_involved(id uuid DEFAULT gen_random_uuid(),protest_id uuid REFERENCES public.protests(id) ON DELETE CASCADE,user_id uuid,driver_name text,response text);
  CREATE TABLE public.league_results(id uuid DEFAULT gen_random_uuid(),user_id uuid,league_id uuid,division_id uuid,round integer,track text,layout text,car_class text,position integer,points numeric,session_type text,laps integer,time_penalty_ms integer,points_penalty numeric,dsq boolean,status text,best_lap_ms integer,car_model text,position_penalty integer);
  `);
- for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings','0042_preserve_server_result_metadata','0043_atomic_server_joiner_points','0044_joiner_result_match_scope','0045_protest_participant_integrity','0046_server_lobby_and_briefing_access','0047_server_briefing_hands','0048_server_safe_settings_updates','0053_combined_result_import']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
+ for (const name of ['0037_server_protest_windows','0038_atomic_server_results','0039_server_result_confirmation','0040_server_result_query_scope','0041_atomic_server_rulings','0042_preserve_server_result_metadata','0043_atomic_server_joiner_points','0044_joiner_result_match_scope','0045_protest_participant_integrity','0046_server_lobby_and_briefing_access','0047_server_briefing_hands','0048_server_safe_settings_updates','0053_combined_result_import','0061_protest_absence_and_briefing_guards']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
  await db.query('INSERT INTO public.profiles(id) VALUES ($1),($2),($3)',[A,B,C]);
  await db.query("INSERT INTO public.user_roles VALUES ($1,'admin'),($2,'steward')",[A,B]);
  await db.query("INSERT INTO public.leagues(id,server_setup) VALUES ($1,$2::jsonb)",[L,JSON.stringify({server1_name:'1. Div',server2_name:'2 + 3. Div',server2_classes:['LMGT3|Am']})]);
@@ -76,6 +77,38 @@ describe('server protest SQL and atomic results',()=>{
   expect(ctx).toHaveLength(1); expect(ctx[0].server_name).toBe('1. Div');
   expect(Date.parse(ctx[0].closes_at)-Date.parse(ctx[0].opens_at)).toBe(24*3600000);
   expect(ctx[0].participants.map((p:any)=>p.user_id)).toEqual([B]);
+ });
+ it('a self-declared absence never shields a driver from being named until results confirm it',async()=>{
+  await db.exec('BEGIN');
+  try {
+   await db.query("INSERT INTO public.division_absences(division_id,user_id,created_at) VALUES($1,$2,now()-interval '1 day')",[D,B]);
+   const named=await scalar('SELECT public.protest_context($1)',[D]) as any[];
+   expect(named[0].participants.map((p:any)=>p.user_id)).toEqual([B]);
+   await db.query("SELECT public.save_server_results($1,'server1',$2::jsonb,'[]'::jsonb,1)",[D,JSON.stringify([result(A,'Pro')])]);
+   const confirmed=await scalar('SELECT public.protest_context($1)',[D]) as any[];
+   expect(confirmed[0].participants).toEqual([]);
+   await db.query('UPDATE public.division_absences SET created_at=now()');
+   const late=await scalar('SELECT public.protest_context($1)',[D]) as any[];
+   expect(late[0].participants.map((p:any)=>p.user_id)).toEqual([B]);
+  } finally { await db.exec('ROLLBACK'); }
+ });
+ it('refuses absences after the start and caller-chosen timestamps',async()=>{
+  const attempt=async(uid:string,sql:string)=>{ await db.exec('BEGIN'); try { await caller(uid); await db.exec('SET LOCAL ROLE authenticated'); await db.query(sql,[D,uid]); } finally { await db.exec('ROLLBACK'); await caller(A); } };
+  await expect(attempt(B,'INSERT INTO public.division_absences(division_id,user_id) VALUES($1,$2)')).rejects.toThrow('row-level security');
+  await expect(attempt(C,'INSERT INTO public.division_absences(division_id,user_id) VALUES($1,$2)')).resolves.toBeUndefined();
+  await expect(attempt(C,'INSERT INTO public.division_absences(division_id,user_id,created_at) VALUES($1,$2,now())')).rejects.toThrow('permission denied');
+ });
+ it('a removed briefing participant is refused a new room credential until readmitted',async()=>{
+  await db.exec('BEGIN');
+  try {
+   await db.exec('UPDATE public.divisions SET am_race_date=now()');
+   await caller(C);
+   expect((await scalar("SELECT public.briefing_access($1,'server2')",[D]) as any).allowed).toBe(true);
+   await db.query("INSERT INTO public.briefing_removals(division_id,server_key,user_id) VALUES($1,'server2',$2)",[D,C]);
+   expect((await scalar("SELECT public.briefing_access($1,'server2')",[D]) as any).allowed).toBe(false);
+   await db.exec('DELETE FROM public.briefing_removals');
+   expect((await scalar("SELECT public.briefing_access($1,'server2')",[D]) as any).allowed).toBe(true);
+  } finally { await db.exec('ROLLBACK'); await caller(A); }
  });
  it('rejects cross-server direct RPC without leaving a partial protest',async()=>{
   await expect(db.query('SELECT public.submit_server_protest($1,\'server1\',$2,\'Cross server\')',[D,[B,C]])).rejects.toThrow('samme server');

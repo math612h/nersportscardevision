@@ -28,16 +28,19 @@ function OnboardingPage() {
     queryKey: ["onboarding-data", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const [{ data: profile }, { data: priv }] = await Promise.all([
-        supabase.from("profiles").select("display_name, lmu_name, accepts_danish, media_consent").eq("id", user!.id).maybeSingle(),
+      const [{ data: profile, error }, { data: priv }, { data: consent, error: consentError }] = await Promise.all([
+        supabase.from("profiles").select("display_name, lmu_name, accepts_danish").eq("id", user!.id).maybeSingle(),
         (supabase as unknown as { from: (t: string) => any }).from("profiles_private")
           .select("discord_user_id, discord_username, discord_server_nickname, address, postal_code, city, country").eq("user_id", user!.id).maybeSingle(),
+        supabase.rpc("my_media_consent"),
       ]);
+      if (error) throw error;
+      if (consentError) throw consentError;
       return {
         display_name: (profile as any)?.display_name ?? "",
         lmu_name: (profile as any)?.lmu_name ?? "",
         accepts_danish: (profile as any)?.accepts_danish === true,
-        media_consent: (profile as any)?.media_consent === true,
+        media_consent: consent === true,
         discord_user_id: (priv as any)?.discord_user_id ?? null,
         discord_username: (priv as any)?.discord_username ?? null,
         discord_server_nickname: (priv as any)?.discord_server_nickname ?? null,

@@ -709,7 +709,7 @@ function AbsenceDialog({ divisionId, userId }: { divisionId: string; userId: str
       reason: reason.trim() || null,
     });
     if (error) {
-      toast.error(error.message);
+      toast.error(error.code === "42501" ? "Du kan kun melde afbud, før dit løb er startet." : error.message);
       setSubmitting(false);
       return;
     }

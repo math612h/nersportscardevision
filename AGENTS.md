@@ -31,6 +31,9 @@
 - Result upload options come from `resultUploadOptions` in `league-servers.ts`; combined scope uses `both` with each row retaining its class/server identity, preserving atomic result writes.
 - Team/member deletion uses authenticated `team-discord.functions.ts` mutations with caller RLS and active-lineup checks; Discord cleanup precedes deletion so failed cleanup remains retryable, and failed member deletion restores the role.
 
+- Client roles get column-level grants on user-writable tables (timestamps, owners and sender fields are DB-set) and no direct writes to `league_results`, `league_team_entries` or reserve offers; add a column grant or a checked server function for new client writes, because RLS alone cannot pin columns.
+- Expired news, unpublished leagues' divisions, withdrawn entries without results and unconfirmed team entries are hidden in RLS, not just in pages, because the Data API is public.
+
 - Automatic Elo recompute on league_results is disabled (save timeouts); results stay as history so Elo can be recomputed later.
 
 - Profile completion uses `profile-completion.ts`; media consent is stored independently, never required for access. Account deletion stays caller-authenticated via the Auth Admin API; rating refreshes skip deleted users and financial snapshots must not cascade away.

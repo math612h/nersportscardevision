@@ -58,10 +58,10 @@ function ProfilePage() {
     queryKey: ["my-profile", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const [{ data, error }, { data: priv }] = await Promise.all([
+      const [{ data, error }, { data: priv }, { data: consent, error: consentError }] = await Promise.all([
         supabase
           .from("profiles")
-          .select("id, display_name, lmu_name, bio, achievements, avatar_url, discord_avatar_url, stream_photo_path, approved, accepts_danish, media_consent")
+          .select("id, display_name, lmu_name, bio, achievements, avatar_url, discord_avatar_url, stream_photo_path, approved, accepts_danish")
           .eq("id", user!.id)
           .maybeSingle(),
         (supabase as unknown as { from: (t: string) => any })
@@ -69,12 +69,15 @@ function ProfilePage() {
           .select("age, discord_username, address, postal_code, city, country")
           .eq("user_id", user!.id)
           .maybeSingle(),
+        supabase.rpc("my_media_consent"),
       ]);
       if (error) throw error;
+      if (consentError) throw consentError;
       if (!data) return null;
       const p = (priv ?? {}) as any;
       return {
         ...data,
+        media_consent: consent === true,
         age: p?.age ?? null,
         discord_username: p?.discord_username ?? null,
         address: p?.address ?? "",

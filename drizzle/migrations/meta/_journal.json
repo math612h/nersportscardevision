@@ -428,6 +428,20 @@
       "when": 1798478173708,
       "tag": "0060_league_category_lock_at",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798578972609,
+      "tag": "0061_protest_absence_and_briefing_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798579002003,
+      "tag": "0062_security_scan_access_rules",
+      "breakpoints": true
     }
   ]
 }

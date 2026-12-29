@@ -38,7 +38,8 @@ export const getBriefingToken = createServerFn({ method: "POST" })
         is_admin: admin,
         server_key: data.serverKey,
       }),
-      ttl: admin ? 6 * 3600 : Math.min(6 * 3600, Math.max(1, Math.floor((Date.parse((access as any).closes_at) - Date.now()) / 1000))),
+      // Only needed for the first connection; LiveKit renews credentials for connected participants.
+      ttl: admin ? 6 * 3600 : Math.min(10 * 60, Math.max(1, Math.floor((Date.parse((access as any).closes_at) - Date.now()) / 1000))),
     });
     at.addGrant({
       room,
@@ -128,17 +129,26 @@ export const revokeSpeak = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Admin: remove a participant from the room. */
+/** Admin: remove a participant and keep them out until an admin readmits them. */
 export const removeParticipant = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     divisionId: z.string().uuid(),
     serverKey: z.enum(["server1","server2"]).default("server1"),
-    participantIdentity: z.string().min(1).max(128),
+    participantIdentity: z.string().uuid(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     if (!(await isBriefingAdmin(supabase, userId))) throw new Error("Kun admins");
+
+    // Record the removal first, so no new room credential can be issued while they are disconnected.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: removalError } = await supabaseAdmin.from("briefing_removals").upsert({
+      division_id: data.divisionId,
+      server_key: data.serverKey,
+      user_id: data.participantIdentity,
+    });
+    if (removalError) throw new Error("Deltageren kunne ikke fjernes. Prøv igen.");
 
     const { RoomServiceClient } = await import("livekit-server-sdk");
     const svc = new RoomServiceClient(
@@ -147,7 +157,10 @@ export const removeParticipant = createServerFn({ method: "POST" })
       process.env.LIVEKIT_API_SECRET ?? "",
     );
     const room = briefingRoomName(data.divisionId,data.serverKey);
-    await svc.removeParticipant(room, data.participantIdentity);
+    // Also invalidates the credential they already hold.
+    await svc.removeParticipant(room, data.participantIdentity, {
+      revokeTokenTs: BigInt(Math.floor(Date.now() / 1000) + 1),
+    });
     await supabase
       .from("briefing_raised_hands")
       .delete()

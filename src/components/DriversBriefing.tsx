@@ -202,6 +202,35 @@ function BriefingRoomUI({ divisionId, serverKey, isAdmin }: { divisionId: string
     };
   }, [divisionId, serverKey, qc]);
 
+  const removalsKey = ["briefing-removals", divisionId, serverKey];
+  const { data: removals } = useQuery({
+    queryKey: removalsKey,
+    enabled: isAdmin,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("briefing_removals")
+        .select("user_id")
+        .eq("division_id", divisionId)
+        .eq("server_key", serverKey);
+      if (error) throw error;
+      const ids = (data ?? []).map((r) => r.user_id);
+      if (ids.length === 0) return [];
+      const { data: people } = await supabase.from("profiles").select("id, display_name").in("id", ids);
+      return ids.map((id) => ({ id, name: people?.find((p) => p.id === id)?.display_name ?? "Kører" }));
+    },
+  });
+  const readmit = async (userId: string) => {
+    const { error } = await supabase
+      .from("briefing_removals")
+      .delete()
+      .eq("division_id", divisionId)
+      .eq("server_key", serverKey)
+      .eq("user_id", userId);
+    if (error) return toast.error(error.message);
+    toast.success("Køreren kan deltage igen");
+    qc.invalidateQueries({ queryKey: removalsKey });
+  };
+
   const meta = (p: { metadata?: string | null; identity: string; name?: string }) => {
     try {
       const m = p.metadata ? JSON.parse(p.metadata) : {};
@@ -421,6 +450,7 @@ function BriefingRoomUI({ divisionId, serverKey, isAdmin }: { divisionId: string
                         try {
                           await removeFn({ data: { divisionId, serverKey, participantIdentity: p.identity } });
                           toast.success("Fjernet fra kanal");
+                          qc.invalidateQueries({ queryKey: removalsKey });
                         } catch (e: any) { toast.error(e.message); }
                       }}
                       className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
@@ -435,6 +465,22 @@ function BriefingRoomUI({ divisionId, serverKey, isAdmin }: { divisionId: string
           })}
         </ul>
       </div>
+
+      {isAdmin && !!removals?.length && (
+        <div className="rounded-lg border border-border p-3">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Fjernet fra briefingen ({removals.length})
+          </p>
+          <ul className="space-y-1.5">
+            {removals.map((r) => (
+              <li key={r.id} className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{r.name}</span>
+                <Button size="sm" variant="outline" onClick={() => readmit(r.id)}>Luk ind igen</Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       </div>
       <BriefingChat />
     </div>

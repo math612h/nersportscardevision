@@ -76,10 +76,22 @@ export const listCoachesPublic = createServerFn({ method: "GET" })
     })) as CoachListItem[];
   });
 
+/** Rating totals are only public for coaches listed on the coaching page. */
+async function listedCoachIds(ids: string[]): Promise<string[]> {
+  const valid = ids.filter((id) => z.string().uuid().safeParse(id).success);
+  if (valid.length === 0) return [];
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
+    .from("coach_profiles").select("user_id").eq("active", true).in("user_id", valid);
+  if (error) throw new Error("Vurderinger kunne ikke hentes.");
+  return (data ?? []).map((c) => c.user_id);
+}
+
 // Public: aggregated rating summary (avg + count) for a coach — used on coach cards
 export const getCoachRatingsSummary = createServerFn({ method: "GET" })
   .inputValidator((d: { coach_user_id: string }) => ({ coach_user_id: String(d.coach_user_id) }))
   .handler(async ({ data }) => {
+    if ((await listedCoachIds([data.coach_user_id])).length === 0) return { avg: 0, count: 0 };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: rows } = await supabaseAdmin
       .from("coaching_ratings")
@@ -96,12 +108,13 @@ export const getCoachRatingsSummaries = createServerFn({ method: "GET" })
     coach_user_ids: (d.coach_user_ids ?? []).map(String).slice(0, 100),
   }))
   .handler(async ({ data }) => {
-    if (data.coach_user_ids.length === 0) return {} as Record<string, { avg: number; count: number }>;
+    const coachIds = await listedCoachIds(data.coach_user_ids);
+    if (coachIds.length === 0) return {} as Record<string, { avg: number; count: number }>;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: rows } = await supabaseAdmin
       .from("coaching_ratings")
       .select("coach_user_id, stars")
-      .in("coach_user_id", data.coach_user_ids);
+      .in("coach_user_id", coachIds);
     const agg: Record<string, { sum: number; count: number }> = {};
     for (const r of rows ?? []) {
       const key = (r as any).coach_user_id as string;
@@ -579,10 +592,7 @@ export const listMyBookingsAsCoach = createServerFn({ method: "GET" })
 
 export const cancelMyBooking = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; reason?: string | null }) => ({
-    id: String(d.id),
-    reason: d.reason ? String(d.reason).slice(0, 1000) : null,
-  }))
+  .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data, context }) => {
     const { data: booking, error: fetchErr } = await context.supabase
       .from("coaching_bookings").select("*").eq("id", data.id).maybeSingle();
@@ -597,7 +607,8 @@ export const cancelMyBooking = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     try {
       const { notifyCancellation } = await import("./coaching-discord.server");
-      await notifyCancellation(data.id, "user", data.reason);
+      // The coach's DM carries only server-built text, never text from the caller.
+      await notifyCancellation(data.id, "user", null);
     } catch (e) {
       console.error("notifyCancellation failed", e);
     }
