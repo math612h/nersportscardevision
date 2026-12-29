@@ -22,6 +22,7 @@ import { PersonalBestPanel } from "@/components/PersonalBestPanel";
 import { getLeaderboardRows } from "@/lib/leaderboard.functions";
 import { classColor } from "@/lib/lmu-cars";
 import { normalizeTrackName, LMU_TRACKS } from "@/lib/tracks";
+import { classDisplayName } from "@/lib/class-display";
 
 const COMPANION_DOWNLOAD_URL =
   "https://github.com/math612h/nersportscardevision/releases/latest/download/LMU-Danmark-Tracker-Setup.exe";
@@ -168,7 +169,7 @@ function LeaderboardPage() {
   // Klasserne i den valgte liga (fra ligaens opsætning), fx "LMGT3 Pro".
   const leagueClassOptions = useMemo(() => {
     if (!selectedLeague) return [] as Array<{ key: string; label: string; carClass: string; category: string }>;
-    const configs = (selectedLeague.class_configs as Array<{ car_class?: string; driver_category?: string }> | null) ?? [];
+    const configs = (selectedLeague.class_configs as Array<{ car_class?: string; driver_category?: string; display_name?: string }> | null) ?? [];
     return configs
       .filter((c) => c.car_class)
       .map((c) => {
@@ -176,7 +177,11 @@ function LeaderboardPage() {
         const cat = c.driver_category ?? "Open";
         return {
           key: `${cc}|${cat}`,
-          label: cat && cat !== "Open" ? `${cc} ${cat}` : cc,
+          label: classDisplayName({
+            car_class: cc,
+            driver_category: cat,
+            ...(c.display_name !== undefined ? { display_name: c.display_name } : {}),
+          }),
           carClass: cc,
           category: cat,
         };
