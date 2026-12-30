@@ -456,6 +456,13 @@
       "when": 1798670290785,
       "tag": "0064_batch_result_ratings",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798670491776,
+      "tag": "0065_change_my_entry_class",
+      "breakpoints": true
     }
   ]
 }

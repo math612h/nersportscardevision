@@ -4543,6 +4543,17 @@ export type Database = {
         Args: { _division_id: string; _option_index: number }
         Returns: undefined
       }
+      change_my_entry_class: {
+        Args: {
+          _accept_waitlist: boolean
+          _car_class: string
+          _car_model: string
+          _driver_category: string
+          _league: string
+          _team: string
+        }
+        Returns: Json
+      }
       cleanup_inactive_addresses: {
         Args: Record<PropertyKey, never>
         Returns: number

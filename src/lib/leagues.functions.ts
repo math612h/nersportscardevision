@@ -221,6 +221,49 @@ export const setProfileApproval = createServerFn({ method: "POST" })
     return { ok: true, changed: true, approved: data.approved, promoted, demoted };
   });
 
+/** Gives a freed grid seat to the oldest approved driver on the waitlist and tells them. */
+async function promoteNextWaitlisted(
+  admin: any,
+  leagueId: string,
+  leagueName: string,
+  carClass: string,
+  category: string | null,
+): Promise<string | null> {
+  const { data: waitlisters, error: nextErr } = await admin
+    .from("entries")
+    .select("id,user_id,driver_name,created_at")
+    .is("withdrawn_at", null)
+    .eq("league_id", leagueId)
+    .is("division_id", null)
+    .eq("waitlist", true)
+    .eq("car_class", carClass)
+    .eq("driver_category", category)
+    .order("created_at", { ascending: true });
+  if (nextErr) throw new Error(nextErr.message);
+  if (!waitlisters || waitlisters.length === 0) return null;
+
+  const { data: profs } = await admin
+    .from("profiles")
+    .select("id,approved")
+    .in("id", waitlisters.map((w: { user_id: string }) => w.user_id));
+  const approvedSet = new Set(
+    ((profs ?? []) as { id: string; approved: boolean }[]).filter((p) => p.approved).map((p) => p.id),
+  );
+  const nextUp = waitlisters.find((w: { user_id: string }) => approvedSet.has(w.user_id));
+  if (!nextUp) return null;
+
+  const { error: upErr } = await admin.from("entries").update({ waitlist: false }).eq("id", nextUp.id);
+  if (upErr) throw new Error(upErr.message);
+  await notifyAndDM(
+    admin,
+    nextUp.user_id,
+    `Du er rykket op fra ventelisten i ${leagueName}`,
+    `En plads er blevet ledig i ${carClass} · ${category}. Du er nu på griddet for resten af sæsonen og kan deltage i løbene.`,
+    `/ligaer/${leagueId}`,
+  );
+  return nextUp.driver_name;
+}
+
 export const leaveLeague = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ leagueId: z.string().uuid() }).parse(input))
@@ -266,52 +309,9 @@ export const leaveLeague = createServerFn({ method: "POST" })
       .is("effective_until", null);
 
 
-    let promotedDriver: string | null = null;
-
-    if (wasOnGrid) {
-      // Find oldest approved waitlist entry in same class/category
-      const { data: waitlisters, error: nextErr } = await supabaseAdmin
-        .from("entries")
-        .select("id,user_id,driver_name,created_at")
-        .is("withdrawn_at", null)
-        .eq("league_id", data.leagueId)
-        .is("division_id", null)
-        .eq("waitlist", true)
-        .eq("car_class", myEntry.car_class)
-        .eq("driver_category", myEntry.driver_category)
-        .order("created_at", { ascending: true });
-      if (nextErr) throw new Error(nextErr.message);
-
-      if (waitlisters && waitlisters.length > 0) {
-        const userIds = waitlisters.map((w) => w.user_id);
-        const { data: profs } = await supabaseAdmin
-          .from("profiles")
-          .select("id,approved")
-          .in("id", userIds);
-        const approvedSet = new Set((profs ?? []).filter((p) => p.approved).map((p) => p.id));
-        const nextUp = waitlisters.find((w) => approvedSet.has(w.user_id));
-
-
-
-        if (nextUp) {
-          const { error: upErr } = await supabaseAdmin
-            .from("entries")
-            .update({ waitlist: false })
-            .eq("id", nextUp.id);
-          if (upErr) throw new Error(upErr.message);
-
-          await notifyAndDM(
-            supabaseAdmin,
-            nextUp.user_id,
-            `Du er rykket op fra ventelisten i ${leagueName}`,
-            `En plads er blevet ledig i ${myEntry.car_class} · ${myEntry.driver_category}. Du er nu på griddet for resten af sæsonen og kan deltage i løbene.`,
-            `/ligaer/${data.leagueId}`,
-          );
-
-          promotedDriver = nextUp.driver_name;
-        }
-      }
-    }
+    const promotedDriver = wasOnGrid
+      ? await promoteNextWaitlisted(supabaseAdmin, data.leagueId, leagueName, myEntry.car_class, myEntry.driver_category)
+      : null;
 
     return { ok: true, promotedDriver };
   });
@@ -384,4 +384,80 @@ export const updateMyLeagueEntry = createServerFn({ method: "POST" })
     if (updateErr) throw new Error(updateErr.message);
 
     return { ok: true };
+  });
+
+/**
+ * Moves the caller to another car class. The database ends the old sign-up and makes a new one in
+ * a single step, so the normal sign-up rules apply and results in the old class are kept.
+ */
+export const changeMyLeagueClass = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z.object({
+      leagueId: z.string().uuid(),
+      carClass: z.string().trim().min(1).max(60),
+      carModel: z.string().trim().min(1, "Vælg din bil.").max(120),
+      teamId: z.string().uuid().nullable(),
+      acceptWaitlist: z.boolean(),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ data: league, error: leagueErr }, { data: before, error: beforeErr }] = await Promise.all([
+      supabaseAdmin.from("leagues").select("name,class_configs").eq("id", data.leagueId).maybeSingle(),
+      supabaseAdmin
+        .from("entries")
+        .select("car_class,driver_category,waitlist")
+        .is("withdrawn_at", null)
+        .is("division_id", null)
+        .eq("league_id", data.leagueId)
+        .eq("user_id", userId)
+        .maybeSingle(),
+    ]);
+    if (leagueErr) throw new Error(leagueErr.message);
+    if (beforeErr) throw new Error(beforeErr.message);
+    if (!league) throw new Error("Ligaen findes ikke.");
+    if (!before) throw new Error("Du er ikke tilmeldt denne liga.");
+
+    const configs = (Array.isArray(league.class_configs) ? league.class_configs : []) as unknown as Array<{
+      car_class: string;
+      allowed_cars?: string[];
+    }>;
+    const target = configs.find((c) => c.car_class === data.carClass);
+    if (!target) throw new Error("Klassen findes ikke i denne liga.");
+    const cars = CARS_BY_CLASS[data.carClass] ?? [];
+    const allowed = target.allowed_cars?.length ? cars.filter((c) => target.allowed_cars!.includes(c)) : cars;
+    if (allowed.length > 0 && !allowed.includes(data.carModel)) throw new Error("Vælg en gyldig bil for klassen.");
+
+    const { suggestCategoryFor } = await import("./signup-category.server");
+    const { category } = await suggestCategoryFor(supabaseAdmin, userId, data.leagueId, data.carClass);
+
+    // Runs as the driver, so the sign-up triggers check them like any other sign-up.
+    const { data: result, error } = await context.supabase.rpc("change_my_entry_class", {
+      _league: data.leagueId,
+      _car_class: data.carClass,
+      _driver_category: category ?? "",
+      _car_model: data.carModel,
+      _team: data.teamId as string,
+      _accept_waitlist: data.acceptWaitlist,
+    });
+    if (error) throw new Error(error.message);
+    const waitlist = !!(result as { waitlist?: boolean } | null)?.waitlist;
+
+    // The change is saved; follow-ups must not make it look like it failed.
+    if (!before.waitlist) {
+      try {
+        await promoteNextWaitlisted(supabaseAdmin, data.leagueId, league.name, before.car_class, before.driver_category);
+      } catch (e) {
+        console.error("Waitlist promotion after class change failed", e);
+      }
+    }
+    try {
+      const { ensureJoinerPoints } = await import("./league-results.functions");
+      await ensureJoinerPoints(supabaseAdmin, data.leagueId, { userId });
+    } catch (e) {
+      console.error("Joiner points after class change failed", e);
+    }
+    return { ok: true, waitlist };
   });

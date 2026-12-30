@@ -16,7 +16,7 @@ import { ResultStatusBadge, StatusLegend } from "@/components/ResultStatusBadge"
 import { sendTransactionalEmail } from "@/lib/email/send";
 import { useAuth } from "@/hooks/use-auth";
 import { useServerFn } from "@tanstack/react-start";
-import { leaveLeague, updateMyLeagueEntry } from "@/lib/leagues.functions";
+import { leaveLeague, updateMyLeagueEntry, changeMyLeagueClass } from "@/lib/leagues.functions";
 import { ensureMyJoinerPoints } from "@/lib/league-results.functions";
 import { assignDiscordRoleForEntry, removeDiscordRoleForEntry } from "@/lib/discord.functions";
 import { suggestSignupCategory } from "@/lib/signup-category.functions";
@@ -2112,6 +2112,8 @@ function EditEntryDialog({ leagueId }: { leagueId: string }) {
   const { user, isAdmin } = useAuth();
   const qc = useQueryClient();
   const updateEntry = useServerFn(updateMyLeagueEntry);
+  const changeClass = useServerFn(changeMyLeagueClass);
+  const suggestCategoryFn = useServerFn(suggestSignupCategory);
   const { data: signups } = useLeagueSignups(leagueId);
   const { data: myTeams } = useMyTeams(user?.id);
   const [open, setOpen] = useState(false);
@@ -2143,22 +2145,39 @@ function EditEntryDialog({ leagueId }: { leagueId: string }) {
 
   const [carModel, setCarModel] = useState<string>("");
   const [teamId, setTeamId] = useState<string>("");
+  const [carClass, setCarClass] = useState<string>("");
 
   useEffect(() => {
     if (myEntry) {
+      setCarClass(myEntry.car_class);
       setCarModel(myEntry.car_model ?? "");
       setTeamId(myEntry.team_id ?? "");
     }
-  }, [myEntry?.id]);
+  }, [myEntry?.id, open]);
+
+  const classCfgs = (Array.isArray(league?.class_configs) ? league.class_configs : []) as unknown as (ClassConfig & { allowed_cars?: string[] })[];
+  const classChanged = !!myEntry && !!carClass && carClass !== myEntry.car_class;
+  const isSplit = isSplitClass(classCfgs, carClass);
+  const { data: suggestion } = useQuery({
+    queryKey: ["signup-category-suggestion", leagueId, carClass, user?.id],
+    enabled: open && !!user && classChanged && isSplit,
+    staleTime: 60_000,
+    queryFn: () => suggestCategoryFn({ data: { leagueId, carClass } }),
+  });
 
   if (!user || !myEntry) return null;
 
-  const allCars = CARS_BY_CLASS[myEntry.car_class] ?? [];
-  const classCfgs = Array.isArray((league as any)?.class_configs) ? (league as any).class_configs as any[] : [];
-  const cfgForClass = classCfgs.find((c) => c?.car_class === myEntry.car_class);
-  const allowedList: string[] | undefined = Array.isArray(cfgForClass?.allowed_cars) && cfgForClass.allowed_cars.length > 0
-    ? cfgForClass.allowed_cars
-    : undefined;
+  const allCars = CARS_BY_CLASS[carClass] ?? [];
+  const cfgForClass = classCfgs.find((c) => c.car_class === carClass);
+  const carClasses = Array.from(new Set(classCfgs.map((c) => c.car_class)));
+  const newCategory = isSplit ? suggestion?.category ?? null : cfgForClass?.driver_category ?? null;
+  const newCap = seatCap(classCfgs, carClass, newCategory);
+  const seatsTaken = (signups ?? []).filter(
+    (s) => s.car_class === carClass && (!isSplit || s.driver_category === newCategory) && !s.waitlist,
+  ).length;
+  const losesSeat = classChanged && !myEntry.waitlist && newCap != null && seatsTaken >= newCap;
+  const waitingForCategory = classChanged && isSplit && !suggestion;
+  const allowedList = cfgForClass?.allowed_cars?.length ? cfgForClass.allowed_cars : undefined;
   const cars = allowedList ? allCars.filter((c) => allowedList.includes(c)) : allCars;
 
   const save = async () => {
@@ -2166,8 +2185,16 @@ function EditEntryDialog({ leagueId }: { leagueId: string }) {
     if (!carModel) return toastError("Vælg din bil.");
     setSaving(true);
     try {
-      await updateEntry({ data: { leagueId, carModel, teamId: teamId || null } });
-      toast.success("Tilmelding opdateret.");
+      if (classChanged) {
+        const res = await changeClass({ data: { leagueId, carClass, carModel, teamId: teamId || null, acceptWaitlist: losesSeat } });
+        toast.success(res.waitlist ? "Du har skiftet klasse og står på ventelisten." : "Du har skiftet klasse.");
+        qc.invalidateQueries({ queryKey: ["league-results", leagueId] });
+        qc.invalidateQueries({ queryKey: ["my-championship-position", leagueId] });
+        qc.invalidateQueries({ queryKey: ["my-entry", leagueId] });
+      } else {
+        await updateEntry({ data: { leagueId, carModel, teamId: teamId || null } });
+        toast.success("Tilmelding opdateret.");
+      }
       setOpen(false);
       qc.invalidateQueries({ queryKey: ["league-signups", leagueId] });
     } catch (err) {
@@ -2190,11 +2217,48 @@ function EditEntryDialog({ leagueId }: { leagueId: string }) {
           <div className="rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">
             {classDisplayNameFor(classCfgs, myEntry.car_class, myEntry.driver_category)} · #{myEntry.car_number}
           </div>
+          {carClasses.length > 1 && (
+            <div className="space-y-2">
+              <div>
+                <Label htmlFor="edit-entry-class">Bilklasse</Label>
+                <Select
+                  value={carClass}
+                  onValueChange={(v) => { setCarClass(v); setCarModel(v === myEntry.car_class ? myEntry.car_model ?? "" : ""); }}
+                  disabled={locked}
+                >
+                  <SelectTrigger id="edit-entry-class"><SelectValue placeholder="Vælg klasse" /></SelectTrigger>
+                  <SelectContent>
+                    {carClasses.map((cls) => {
+                      const options = classCfgs.filter((c) => c.car_class === cls);
+                      return <SelectItem key={cls} value={cls}>{options.length === 1 && options[0] ? classDisplayName(options[0]) : cls}</SelectItem>;
+                    })}
+                  </SelectContent>
+                </Select>
+              </div>
+              {classChanged && (
+                <div className="space-y-1 rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">
+                  {isSplit && (
+                    <p>
+                      {newCategory
+                        ? `Du placeres i ${classDisplayNameFor(classCfgs, carClass, newCategory)} ud fra dit niveau. Fordelingen kan ændre sig, indtil den låses.`
+                        : "Beregner din division…"}
+                    </p>
+                  )}
+                  <p>Du får et nyt kørenummer og udgår af dit teams lineup i den gamle klasse. Dine resultater dér bevares.</p>
+                </div>
+              )}
+              {losesSeat && (
+                <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-xs">
+                  Klassen er fyldt ({seatsTaken}/{newCap}). Skifter du, mister du din nuværende plads og kommer på ventelisten.
+                </p>
+              )}
+            </div>
+          )}
           {cars.length > 0 && (
             <div>
               <Label>Bil</Label>
               <Select value={carModel} onValueChange={setCarModel} disabled={locked}>
-                <SelectTrigger><SelectValue placeholder={`Vælg ${myEntry.car_class}-bil`} /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={`Vælg ${carClass}-bil`} /></SelectTrigger>
                 <SelectContent>
                   {cars.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
@@ -2224,7 +2288,7 @@ function EditEntryDialog({ leagueId }: { leagueId: string }) {
           )}
         </div>
         <DialogFooter>
-          <Button onClick={save} disabled={locked || saving}>{saving ? "Gemmer…" : "Gem"}</Button>
+          <Button onClick={save} disabled={locked || saving || !carModel || waitingForCategory}>{saving ? "Gemmer…" : losesSeat ? "Skift til venteliste" : classChanged ? "Skift klasse" : "Gem"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
