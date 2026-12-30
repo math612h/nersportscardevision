@@ -34,6 +34,7 @@
 - Client roles get column-level grants on user-writable tables (timestamps, owners and sender fields are DB-set) and no direct writes to `league_results`, `league_team_entries` or reserve offers; add a column grant or a checked server function for new client writes, because RLS alone cannot pin columns.
 - Expired news, unpublished leagues' divisions, withdrawn entries without results and unconfirmed team entries are hidden in RLS, not just in pages, because the Data API is public.
 
+- Bulk result writers set `app.defer_result_ratings` and call `private.refresh_ratings_after_results` once at the end; never rely on the per-row rating triggers in a bulk write, because recomputing per row exceeds the 8 s request limit.
 - Automatic Elo recompute on league_results is disabled (save timeouts); results stay as history so Elo can be recomputed later.
 
 - Profile completion uses `profile-completion.ts`; media consent is stored independently, never required for access. Account deletion stays caller-authenticated via the Auth Admin API; rating refreshes skip deleted users and financial snapshots must not cascade away.

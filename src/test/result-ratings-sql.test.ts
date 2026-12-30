@@ -6,7 +6,7 @@ const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-00000
 const L='00000000-0000-4000-8000-000000000010', D='00000000-0000-4000-8000-000000000020';
 const migration=(suffix:string)=>{
  const name=readdirSync('drizzle/migrations').find(f=>f.endsWith(`${suffix}.sql`));
- return readFileSync(name ? `drizzle/migrations/${name}` : 'db/pending_ratings.sql','utf8');
+ return readFileSync(`drizzle/migrations/${name}`,'utf8');
 };
 const row=(uid:string,position:number)=>({user_id:uid,car_class:'LMGT3',driver_category:'Open',class_position:position,points:0,laps:10,finish_time_ms:100000*position,source_position:position,dns:false});
 const trigger=(name:string,call:string)=>`CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$
