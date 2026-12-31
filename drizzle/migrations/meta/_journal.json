@@ -463,6 +463,13 @@
       "when": 1798670491776,
       "tag": "0065_change_my_entry_class",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798721040917,
+      "tag": "0066_personal_best_aggregate",
+      "breakpoints": true
     }
   ]
 }

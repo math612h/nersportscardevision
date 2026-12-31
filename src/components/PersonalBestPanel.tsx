@@ -11,16 +11,14 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import {
-  getMyArchive,
   getCurrentPatch,
   searchLeaderboardDrivers,
-  getDriverLeaderboardRows,
-  type DriverBestSourceRow,
+  getDriverPersonalBests,
+  type DriverBestRow,
   type DriverSearchHit,
 } from "@/lib/rating.functions";
 import { classColor, CARS_BY_CLASS } from "@/lib/lmu-cars";
 import { normalizeTrackName } from "@/lib/tracks";
-import { normalizePatch } from "@/lib/lmu-version";
 
 function fmtLap(ms: number | null | undefined) {
   if (ms == null) return "—";
@@ -250,18 +248,18 @@ function useDriverBests(
   const userId = target?.userId ?? null;
   const driverName = target?.driverName ?? null;
   const hasTarget = !!userId || !!driverName;
-  const fetchDriverRows = useServerFn(getDriverLeaderboardRows);
+  const fetchDriverBests = useServerFn(getDriverPersonalBests);
   return useQuery({
     queryKey: ["pb-driver-bests", userId, driverName, allTime, currentPatch],
     enabled: hasTarget && (allTime || !!currentPatch),
     queryFn: async () => {
-      const rows = (await fetchDriverRows({ data: { userId, driverName } })) as DriverBestSourceRow[];
-      // Filtrer på GLOBAL nyeste patch (major.minor). Hotfixes tæller som samme patch.
-      const filtered = allTime || !currentPatch
-        ? rows
-        : rows.filter((t) => normalizePatch(t.game_version) === currentPatch);
+      // Databasen vælger de hurtigste tider og filtrerer på global nyeste patch.
+      // Hotfixes og legacy-versionsstrenge tæller som samme patch.
+      const rows = (await fetchDriverBests({
+        data: { userId, driverName, patch: allTime ? null : currentPatch },
+      })) as DriverBestRow[];
       const map = new Map<string, BestRow>();
-      for (const t of filtered) {
+      for (const t of rows) {
         const normTrack = normalizeTrackName(t.track) || t.track;
         const key = `${normTrack}|${t.layout ?? ""}|${t.car_class}`;
         const cur = map.get(key);
@@ -272,7 +270,7 @@ function useDriverBests(
             car_class: t.car_class,
             car_model: t.car_model,
             best_lap_ms: t.best_lap_ms,
-            recorded_at: t.recorded_at ?? t.created_at,
+            recorded_at: t.recorded_at,
           });
         }
       }
@@ -285,13 +283,6 @@ function useDriverBests(
 
 export function PersonalBestPanel() {
   const { user } = useAuth();
-  const fetchArchive = useServerFn(getMyArchive);
-  const { data, isLoading } = useQuery({
-    queryKey: ["my-archive-leaderboard", user?.id],
-    enabled: !!user,
-    queryFn: () => fetchArchive(),
-  });
-
   const [selected, setSelected] = useState<ProfileHit | null>(null);
   const [compareMode, setCompareMode] = useState(false);
   const [compareWith, setCompareWith] = useState<ProfileHit | null>(null);
@@ -305,6 +296,10 @@ export function PersonalBestPanel() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const { data: myCurrentBests, isLoading: loadingCurrent } = useDriverBests(
+    user?.id ? { userId: user.id } : null,
+    currentPatch ?? null,
+  );
   const { data: otherBests, isLoading: loadingOther } = useDriverBests(
     selected ? { userId: selected.id, driverName: selected.driver_name ?? null } : null,
     currentPatch ?? null,
@@ -329,8 +324,8 @@ export function PersonalBestPanel() {
     );
   }
 
-  const ownShown = allTime && !selected && !compareMode ? (myAllTime ?? []) : ((data?.best ?? []) as BestRow[]);
-  const myBest = (data?.best ?? []) as BestRow[];
+  const myBest = myCurrentBests ?? [];
+  const ownShown = allTime && !selected && !compareMode ? (myAllTime ?? []) : myBest;
   const viewedBests: BestRow[] = selected ? (otherBests ?? []) : ownShown;
   const filteredViewed = classFilter ? viewedBests.filter((r) => r.car_class === classFilter) : viewedBests;
 
@@ -450,7 +445,7 @@ export function PersonalBestPanel() {
             ) : (
               <BestTable rows={filteredViewed} />
             )
-          ) : (isLoading || (allTime && loadingAllTime)) ? (
+          ) : (loadingCurrent || (allTime && loadingAllTime)) ? (
             <p className="text-sm text-muted-foreground">Indlæser…</p>
           ) : (
             <BestTable rows={filteredViewed} />

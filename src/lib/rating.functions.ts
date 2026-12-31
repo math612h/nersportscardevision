@@ -49,16 +49,13 @@ export type DriverSearchHit = {
   driver_name?: string | null;
 };
 
-export type DriverBestSourceRow = {
-  id: string;
+export type DriverBestRow = {
   track: string;
   layout: string | null;
   car_class: string;
   car_model: string | null;
   best_lap_ms: number;
   recorded_at: string | null;
-  created_at: string;
-  game_version: string | null;
 };
 
 export const searchLeaderboardDrivers = createServerFn({ method: "POST" })
@@ -120,43 +117,22 @@ export const searchLeaderboardDrivers = createServerFn({ method: "POST" })
     return results.slice(0, 12);
   });
 
-export const getDriverLeaderboardRows = createServerFn({ method: "POST" })
-  .inputValidator((input: { userId?: string | null; driverName?: string | null }) => ({
+export const getDriverPersonalBests = createServerFn({ method: "POST" })
+  .inputValidator((input: { userId?: string | null; driverName?: string | null; patch?: string | null }) => ({
     userId: input?.userId ?? null,
     driverName: (input?.driverName ?? "").trim().slice(0, 120) || null,
+    patch: (input?.patch ?? "").trim().slice(0, 20) || null,
   }))
-  .handler(async ({ data }): Promise<DriverBestSourceRow[]> => {
+  .handler(async ({ data }): Promise<DriverBestRow[]> => {
     if (!data.userId && !data.driverName) return [];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const select = "id,track,layout,car_class,car_model,best_lap_ms,recorded_at,created_at,game_version";
-    const queries = [];
-
-    if (data.userId) {
-      queries.push(
-        supabaseAdmin
-          .from("leaderboard_times")
-          .select(select)
-          .eq("user_id", data.userId)
-          .order("best_lap_ms", { ascending: true }),
-      );
-    }
-    if (data.driverName) {
-      queries.push(
-        supabaseAdmin
-          .from("leaderboard_times")
-          .select(select)
-          .ilike("driver_name", data.driverName)
-          .order("best_lap_ms", { ascending: true }),
-      );
-    }
-
-    const responses = await Promise.all(queries);
-    const byId = new Map<string, DriverBestSourceRow>();
-    for (const res of responses) {
-      if (res.error) throw new Error(res.error.message);
-      for (const row of (res.data ?? []) as DriverBestSourceRow[]) byId.set(row.id, row);
-    }
-    return Array.from(byId.values()).sort((a, b) => a.best_lap_ms - b.best_lap_ms);
+    const { data: rows, error } = await supabaseAdmin.rpc("driver_personal_bests", {
+      _user_id: data.userId,
+      _driver_name: data.driverName,
+      _patch: data.patch,
+    } as never);
+    if (error) throw new Error(error.message);
+    return (rows ?? []) as DriverBestRow[];
   });
 
 type AllowedResult = {

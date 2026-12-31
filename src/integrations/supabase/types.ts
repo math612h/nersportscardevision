@@ -4588,6 +4588,17 @@ export type Database = {
           votes: number
         }[]
       }
+      driver_personal_bests: {
+        Args: { _driver_name?: string; _patch?: string; _user_id?: string }
+        Returns: {
+          best_lap_ms: number
+          car_class: string
+          car_model: string
+          layout: string
+          recorded_at: string
+          track: string
+        }[]
+      }
       email_queue_dispatch: {
         Args: Record<PropertyKey, never>
         Returns: undefined
