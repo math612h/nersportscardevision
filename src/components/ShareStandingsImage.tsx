@@ -9,10 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { aggregateStandings, compareStandings, type StandingsEntry } from "@/lib/league-standings";
-import { isResultsPublished } from "@/lib/results-visibility";
 import { sortClassCategoryKeys } from "@/lib/driver-categories";
 import { classDisplayNameFor, type ClassDisplayConfig } from "@/lib/class-display";
 import { computeTeamRacePoints } from "@/lib/team-points";
+import { shareStandingsScope } from "@/lib/share-standings-scope";
 import logoAsset from "@/assets/lmu-logo.png.asset.json";
 
 type Row = { pos: number; name: string; number: number | null; team: string | null; points: number; logo?: string | null };
@@ -41,7 +41,7 @@ function fit(ctx: CanvasRenderingContext2D, s: string, max: number) {
   return t + "…";
 }
 
-async function drawStandings(canvas: HTMLCanvasElement, opts: { league: string; classLabel: string; subtitle: string; rows: Row[]; teams?: boolean }) {
+async function drawStandings(canvas: HTMLCanvasElement, opts: { league: string; classLabel: string; subtitle: string; rows: Row[]; teams?: boolean; perDivision?: boolean }) {
   const W = 1080, PAD = 60, HEAD = 370, ROW = 72, FOOT = 110;
   const H = HEAD + Math.max(1, opts.rows.length) * ROW + FOOT;
   canvas.width = W; canvas.height = H;
@@ -63,7 +63,7 @@ async function drawStandings(canvas: HTMLCanvasElement, opts: { league: string; 
   ctx.fillText(fit(ctx, opts.league.toUpperCase(), 520), W - PAD, 112);
   ctx.textAlign = "left";
   ctx.fillStyle = C.muted; ctx.font = "700 24px system-ui, sans-serif";
-  ctx.fillText(opts.teams ? "TEAMSTILLING" : "MESTERSKABSSTILLING", PAD, 200);
+  ctx.fillText(opts.perDivision ? (opts.teams ? "AFDELINGENS TEAMSTILLING" : "AFDELINGENS RESULTATER") : opts.teams ? "TEAMSTILLING" : "MESTERSKABSSTILLING", PAD, 200);
   // tydelig klasse-badge
   ctx.font = "900 64px system-ui, sans-serif";
   const classLabel = fit(ctx, opts.classLabel, W - PAD * 2 - 44);
@@ -140,13 +140,14 @@ export function ShareStandingsImageButton({ leagueId }: { leagueId: string }) {
 function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [cls, setCls] = useState("");
+  const [divisionId, setDivisionId] = useState("");
   const [blob, setBlob] = useState<Blob | null>(null);
 
   const { data } = useQuery({
     queryKey: ["share-standings", leagueId],
     queryFn: async () => {
       const [{ data: league }, { data: divisions }, { data: entries }] = await Promise.all([
-        supabase.from("leagues").select("name,points_system,class_configs,server_setup").eq("id", leagueId).single(),
+        supabase.from("leagues").select("name,points_system,class_configs,server_setup,separate_division_standings").eq("id", leagueId).single(),
         supabase.from("divisions").select("id,name,settings,race_date,am_race_date").eq("league_id", leagueId).order("sort_order", { ascending: true, nullsFirst: false }).order("race_date", { ascending: true, nullsFirst: false }),
         supabase.from("entries").select("user_id,car_class,driver_category,car_number,team_id,withdrawn_at,division_id").eq("league_id", leagueId),
       ]);
@@ -169,9 +170,11 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
 
   const computed = useMemo(() => {
     if (!data) return null;
-    const completed = data.divisions.filter((d: any) => d.settings?.completed && isResultsPublished(d.settings) && Array.isArray(d.settings?.results));
-    const drop = Math.max(0, Number((data.league?.points_system as any)?.drop_rounds ?? 0)) || 0;
-    const all = aggregateStandings(completed, data.entries as StandingsEntry[], drop);
+    const separate = !!data.league?.separate_division_standings;
+    const scope = shareStandingsScope(data.divisions, separate, divisionId, (data.league?.points_system as any)?.drop_rounds ?? 0);
+    const { completed, drop } = scope;
+    // En enkelt afdelings kategorier og numre følger dens gemte resultater, ikke senere tilmeldingsændringer.
+    const all = aggregateStandings(completed, separate ? [] : data.entries as StandingsEntry[], drop);
     const cur = new Map<string, any>();
     for (const e of data.entries) if (!e.division_id && (!cur.has(`${e.user_id}|${e.car_class}`) || !e.withdrawn_at)) cur.set(`${e.user_id}|${e.car_class}`, e);
     const groups = new Map<string, Row[]>();
@@ -180,7 +183,7 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
       const rows = all.filter((r) => `${r.car_class}|${r.driver_category}` === k).sort(compareStandings);
       groups.set(k, rows.map((r, i) => {
         const e = r.user_id ? cur.get(`${r.user_id}|${r.car_class}`) : undefined;
-        return { pos: i + 1, name: r.driver_name, number: e?.car_number ?? r.car_number, team: e?.team_id ? data.teams[e.team_id] ?? null : null, points: r.total };
+        return { pos: i + 1, name: r.driver_name, number: separate ? r.car_number : e?.car_number ?? r.car_number, team: e?.team_id ? data.teams[e.team_id] ?? null : null, points: r.total };
       }));
     }
     // Team-stillinger pr. klasse (samme regler som ligasiden: median-placering, min. 2 lineup-kørere, drop-runder).
@@ -215,25 +218,39 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
       const k = `team:${c}`; keys.push(k);
       groups.set(k, list.map((a, i) => ({ pos: i + 1, name: a.info.teamName, number: null, team: null, points: a.total, logo: a.info.logo })));
     }
-    const last = completed[completed.length - 1] as any;
-    return { groups, keys, subtitle: last ? `Efter ${last.name} · ${completed.length} afd.` : "Ingen afdelinger kørt" };
-  }, [data]);
+    return { groups, keys, subtitle: scope.subtitle, separate, divisions: scope.available, division: scope.selected };
+  }, [data, divisionId]);
 
-  useEffect(() => { if (computed && !cls && computed.keys[0]) setCls(computed.keys[0]); }, [computed, cls]);
+  const activeClass = computed?.keys.includes(cls) ? cls : computed?.keys[0] ?? "";
 
   useEffect(() => {
-    if (!computed || !cls || !canvasRef.current) return;
-    const isTeam = cls.startsWith("team:");
-    const [carClass = "", category = ""] = cls.split("|");
-    const configs: ClassDisplayConfig[] = Array.isArray(data?.league?.class_configs) ? data.league.class_configs as ClassDisplayConfig[] : [];
-    const label = isTeam ? `${cls.slice(5)} TEAMS` : classDisplayNameFor(configs, carClass, category);
     setBlob(null);
-    void drawStandings(canvasRef.current, { league: data?.league?.name ?? "", classLabel: label, subtitle: computed.subtitle, rows: computed.groups.get(cls) ?? [], teams: isTeam })
-      .then(() => canvasRef.current?.toBlob((b) => setBlob(b), "image/png"));
-  }, [computed, cls, data]);
+    if (!computed || !activeClass || !canvasRef.current) return;
+    let cancelled = false;
+    const isTeam = activeClass.startsWith("team:");
+    const [carClass = "", category = ""] = activeClass.split("|");
+    const configs: ClassDisplayConfig[] = Array.isArray(data?.league?.class_configs) ? data.league.class_configs as ClassDisplayConfig[] : [];
+    const label = isTeam ? `${activeClass.slice(5)} TEAMS` : classDisplayNameFor(configs, carClass, category);
+    const draft = document.createElement("canvas");
+    void drawStandings(draft, { league: data?.league?.name ?? "", classLabel: label, subtitle: computed.subtitle, rows: computed.groups.get(activeClass) ?? [], teams: isTeam, perDivision: computed.separate })
+      .then(() => {
+        const canvas = canvasRef.current;
+        if (cancelled || !canvas) return;
+        canvas.width = draft.width; canvas.height = draft.height;
+        canvas.getContext("2d")!.drawImage(draft, 0, 0);
+        draft.toBlob(b => { if (!cancelled) setBlob(b); }, "image/png");
+      });
+    return () => { cancelled = true; };
+  }, [computed, activeClass, data]);
 
-  const fileName = `stilling-${cls.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`;
-  const download = () => { if (!blob) return; const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName; a.click(); };
+  const fileName = `${computed?.separate ? `resultat-${computed.division?.name ?? "afdeling"}` : "stilling"}-${activeClass}`.replace(/[^a-z0-9]+/gi, "-").toLowerCase() + ".png";
+  const download = () => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  };
   const copy = async () => {
     try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob! })]); toast.success("Billedet er kopieret."); }
     catch { toast.error("Kunne ikke kopiere – brug Download i stedet."); }
@@ -246,16 +263,26 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Del stilling som billede</DialogTitle>
-          <DialogDescription>Samlet mesterskabsstilling for den valgte klasse eller teamstilling.</DialogDescription>
+          <DialogDescription>{data?.league?.separate_division_standings ? "Vælg afdeling og klasse eller teams. Billedet viser kun resultater fra den valgte afdeling." : "Samlet mesterskabsstilling for den valgte klasse eller teamstilling."}</DialogDescription>
         </DialogHeader>
-        {!computed ? <p className="text-sm text-muted-foreground">Henter stilling…</p> : computed.keys.length === 0 ? (
+        {!computed ? <p className="text-sm text-muted-foreground">Henter stilling…</p> : computed.divisions.length === 0 ? (
           <p className="text-sm text-muted-foreground">Der er ingen offentliggjorte resultater endnu.</p>
         ) : (
           <div className="space-y-3">
+            {computed.separate && <div className="space-y-1">
+              <Label htmlFor="share-division">Afdeling</Label>
+              <Select value={computed.division?.id ?? ""} onValueChange={setDivisionId}>
+                <SelectTrigger id="share-division"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {computed.divisions.map(d => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>}
+            {computed.keys.length === 0 ? <p className="text-sm text-muted-foreground">Der er ingen resultater i den valgte afdeling.</p> : <>
             <div className="space-y-1">
-              <Label>Klasse / teams</Label>
-              <Select value={cls} onValueChange={setCls}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+              <Label htmlFor="share-class">Klasse / teams</Label>
+              <Select value={activeClass} onValueChange={setCls}>
+                <SelectTrigger id="share-class"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {computed.keys.map((k) => {
                     const [carClass = "", category = ""] = k.split("|");
@@ -271,6 +298,7 @@ function ShareDialog({ leagueId, onClose }: { leagueId: string; onClose: () => v
               <Button size="sm" variant="outline" onClick={copy} disabled={!blob}><Copy className="h-3 w-3 mr-1" /> Kopiér</Button>
               {canShare && <Button size="sm" variant="outline" onClick={() => navigator.share({ files: [file!] }).catch(() => {})}><Share2 className="h-3 w-3 mr-1" /> Del</Button>}
             </div>
+            </>}
           </div>
         )}
       </DialogContent>
